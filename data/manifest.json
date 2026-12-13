@@ -1,0 +1,59 @@
+{
+  "_v": 1,
+  "schema_version": "kb/v1",
+  "built_at": "2026-12-13T12:09:08Z",
+  "total_entries": 322,
+  "total_faqs": 51,
+  "total_knowledge": 51,
+  "shards": [
+    {
+      "path": "data/entries/2026-12.json",
+      "count": 322,
+      "type": "entry",
+      "sha256": "3ea44e0003281730741066a029126a534c98327f19ac47f526fed92ecc55099d",
+      "size": 420513
+    },
+    {
+      "path": "data/index/records.json",
+      "count": 322,
+      "type": "index",
+      "sha256": "be1e14aabcf5cb35bf2e12eef86db26612b9f93d70442ac45390f6dc54b639ec",
+      "size": 500533
+    },
+    {
+      "path": "data/index/faq-records.json",
+      "count": 51,
+      "type": "faq-index",
+      "sha256": "dfea7c6cd05c289f2c47c41efe3def183b9544c57bafffa8890a88c167b09e18",
+      "size": 175787
+    },
+    {
+      "path": "data/index/knowledge-records.json",
+      "count": 51,
+      "type": "knowledge-index",
+      "sha256": "ae067d01bffbca0bff70073e22ab97044bd94b20d7cfdf83963d0673f13a6a57",
+      "size": 151818
+    },
+    {
+      "path": "data/index/typed-records.json",
+      "count": 322,
+      "type": "typed-index",
+      "sha256": "dce481b102a82a74a2bea2bb52155db11f53f2938aa414a2ef9ab025d41b430b",
+      "size": 302838
+    },
+    {
+      "path": "data/schema/table-schema.json",
+      "count": 18,
+      "type": "table-schema",
+      "sha256": "8f761b613017f82916594cf103bd8f0916e75f3adb7ee875327face1b0e03e87",
+      "size": 3978
+    },
+    {
+      "path": "data/export/records.ndjson",
+      "count": 322,
+      "type": "ndjson",
+      "sha256": "f4300190336e88cfa5f5798d6d1e239df9e7ae5189b41c7caa4e9f9545ca4724",
+      "size": 200338
+    }
+  ]
+}

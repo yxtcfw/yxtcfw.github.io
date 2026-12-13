@@ -1,0 +1,225 @@
+{
+  "schema": "kb/field-registry-v1",
+  "version": 1,
+  "description": "信息源直出字段的类型注册表。fields 只登记 catalog 导航直出字段；正文抽取字段、脚本推断字段、内部元数据一律不进。derived 段单独登记由直出字段确定性归一的派生字段（不改真源）。统计视图口径由 stat 标记统一驱动，建列/typed 派生/skill 检索共享本表。",
+  "type_limit": 8,
+  "types": {
+    "text": {"storage": "string", "label": "文本"},
+    "enum": {"storage": "string", "label": "单选", "requires": "options"},
+    "multi": {"storage": "string[]", "label": "多选"},
+    "date": {"storage": "string", "label": "日期", "format": "ISO-8601"},
+    "number": {"storage": "number", "label": "数值"},
+    "boolean": {"storage": "boolean", "label": "布尔"},
+    "relation": {"storage": "id[]", "label": "关联", "note": "存 id，展示标题在构建期展开"},
+    "url": {"storage": "string", "label": "URL", "format": "uri", "multiple": "url[] 用同一类型 + multiple=true 表达，不单列附件类型"}
+  },
+  "stat_modes": ["group", "number", "skip"],
+  "derived_rules": ["ageMin", "ageMax", "termMonths"],
+  "fields": [
+    {
+      "key": "id",
+      "path": "top",
+      "type": "text",
+      "label": "条目 ID",
+      "required": true,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "skip"
+    },
+    {
+      "key": "title",
+      "path": "top",
+      "type": "text",
+      "label": "标题",
+      "required": true,
+      "weight": 3,
+      "origin": "catalog",
+      "stat": "skip"
+    },
+    {
+      "key": "summary",
+      "path": "top",
+      "type": "text",
+      "label": "摘要",
+      "required": true,
+      "weight": 1,
+      "origin": "catalog",
+      "stat": "skip"
+    },
+    {
+      "key": "tags",
+      "path": "top",
+      "type": "multi",
+      "label": "标签",
+      "required": false,
+      "weight": 2,
+      "origin": "catalog",
+      "stat": "group"
+    },
+    {
+      "key": "url",
+      "path": "top",
+      "type": "url",
+      "label": "原始链接",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "skip"
+    },
+    {
+      "key": "source",
+      "path": "top",
+      "type": "enum",
+      "label": "信息源",
+      "required": true,
+      "weight": 0,
+      "origin": "catalog",
+      "options": ["flowcard", "haoka87", "haomifi", "kakatx", "lm3", "xv1"],
+      "stat": "group"
+    },
+    {
+      "key": "published_at",
+      "path": "top",
+      "type": "date",
+      "label": "采集时间",
+      "required": true,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "skip"
+    },
+    {
+      "key": "hot",
+      "path": "top",
+      "type": "number",
+      "label": "热度",
+      "required": true,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "number"
+    },
+    {
+      "key": "operator",
+      "path": "attributes",
+      "type": "enum",
+      "label": "运营商",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "options": ["移动", "联通", "电信", "广电"],
+      "stat": "group"
+    },
+    {
+      "key": "spec.monthlyFee",
+      "path": "attributes",
+      "type": "number",
+      "label": "月费",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "number"
+    },
+    {
+      "key": "spec.generalFlow",
+      "path": "attributes",
+      "type": "number",
+      "label": "通用流量",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "number"
+    },
+    {
+      "key": "spec.voiceMinutes",
+      "path": "attributes",
+      "type": "number",
+      "label": "通话分钟",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "stat": "number"
+    },
+    {
+      "key": "spec.ageRange",
+      "path": "attributes",
+      "type": "text",
+      "label": "年龄区间",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "note": "18-65 为区间语义，归一值见 spec.minAge/maxAge",
+      "stat": "skip"
+    },
+    {
+      "key": "spec.contractTerm",
+      "path": "attributes",
+      "type": "text",
+      "label": "合约期限",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "note": "12 / 6个月 混写，归一值见 spec.termMonths",
+      "stat": "skip"
+    },
+    {
+      "key": "spec.prepay",
+      "path": "attributes",
+      "type": "text",
+      "label": "预存说明",
+      "required": false,
+      "weight": 0,
+      "origin": "catalog",
+      "note": "自然语言描述，保持文本",
+      "stat": "skip"
+    }
+  ],
+  "derived": [
+    {
+      "key": "spec.minAge",
+      "path": "attributes",
+      "type": "number",
+      "label": "最小年龄",
+      "origin": "derived",
+      "source": "spec.ageRange",
+      "rule": "ageMin",
+      "stat": "number",
+      "note": "从年龄区间归一，无法解析留空并记 issue"
+    },
+    {
+      "key": "spec.maxAge",
+      "path": "attributes",
+      "type": "number",
+      "label": "最大年龄",
+      "origin": "derived",
+      "source": "spec.ageRange",
+      "rule": "ageMax",
+      "stat": "number",
+      "note": "从年龄区间归一，无法解析留空并记 issue"
+    },
+    {
+      "key": "spec.termMonths",
+      "path": "attributes",
+      "type": "number",
+      "label": "合约月数",
+      "origin": "derived",
+      "source": "spec.contractTerm",
+      "rule": "termMonths",
+      "stat": "number",
+      "note": "从合约期限文案归一，「无」记 0，无法解析留空并记 issue"
+    }
+  ],
+  "excluded": [
+    {"key": "category", "reason": "取 tags[0]，混套餐名与平台名，口径不纯"},
+    {"key": "_batch", "reason": "采集批次内部元数据，非业务字段"},
+    {"key": "_sourceNavId", "reason": "去重键内部元数据，非业务字段"},
+    {"key-prefix": "detail.", "reason": "从详情正文抽取的精选字段，正文不入库口径下独立处理"},
+    {"key-prefix": "regionScope.", "reason": "脚本从标题推断，非信息源直出"},
+    {"key-prefix": "detailRegion.", "reason": "脚本从标题推断，非信息源直出"},
+    {"key-prefix": "denyRegion.", "reason": "脚本从标题推断，非信息源直出"},
+    {"key": "allowRegions", "reason": "脚本推断的地区范围，非信息源直出"},
+    {"key": "denyRegions", "reason": "脚本推断的地区范围，非信息源直出"},
+    {"key": "regionTitle", "reason": "脚本推断的地区前缀，非信息源直出"},
+    {"key": "titleOriginal", "reason": "标题链证据字段，非信息源直出"},
+    {"key": "cover", "reason": "信息源未供封面，322 条全空；v2 口径无封面图"},
+    {"key": "_sample", "reason": "示例数据标记，当前无示例条目"}
+  ]
+}

@@ -1,0 +1,30 @@
+name: kb-project validate
+
+# 模板：本仓尚未 git init，未启用；后续启用时直接可用。
+# 不联网取数、不 commit、不 push；只做本地校验。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Data build verification
+        run: python plugins/kb-data/python/verify.py --root .
+
+      - name: Restore apple-touch-icon
+        run: base64 -d public/apple-touch-icon.png.b64 > public/apple-touch-icon.png
+
+      - name: Site build
+        run: |
+          npm ci
+          npm run build

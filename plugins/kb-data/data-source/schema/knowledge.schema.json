@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.local/kb-project/knowledge.schema.json",
+  "title": "知识分片契约（knowledge · 派生）",
+  "description": "由 process.py knowledge-source 从 plugins/kb-data/data-source/knowledge-source/*.jsonl 真源派生的分片，供检索与前端消费。真源含短知识点正文，分片只存元数据与派生字段，正文走 content_path 对应的 txt。不混入条目 JSON、不混入 FAQ 池。",
+  "type": "object",
+  "required": ["id", "title", "summary", "evidence", "published_at", "words", "content_path"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^kn-[0-9]{8}-[0-9a-f]{6}$",
+      "description": "知识-日期-6位hash，与 ent-/art-/faq: 区分；日期取 published_at"
+    },
+    "title": {"type": "string", "minLength": 1, "maxLength": 120},
+    "summary": {"type": "string", "minLength": 10, "maxLength": 300},
+    "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12, "default": []},
+    "topics": {
+      "type": "array",
+      "items": {"type": "string"},
+      "maxItems": 8,
+      "default": [],
+      "description": "主题分类，与 tags 分开：tags 面向检索，topics 面向分组"
+    },
+    "evidence": {
+      "type": "string",
+      "enum": ["observed", "inferred", "missing"],
+      "description": "三态互斥：observed 有条目/原文证据；inferred 须写推导链；missing 仅草稿态不进检索索引"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": [],
+      "description": "证据引用：ent-<id> 条目 / detail:<id> 原文 / faq:<id> 问答；inferred 时必填推导依据"
+    },
+    "derivation": {
+      "type": "string",
+      "description": "inferred 必填：observed → 结论的推导链；observed 可省略"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "手工固定：改标题不改 id"
+    },
+    "published_at": {"type": "string", "format": "date-time"},
+    "words": {"type": "integer", "minimum": 0, "description": "两档读取依据"},
+    "content_path": {"type": "string", "description": "data/content/<id>.txt，构建派生的纯文本正文"},
+    "updated_at": {"type": "string", "format": "date-time", "description": "取 published_at，按 bodyHash 幂等"},
+    "body_hash": {"type": "string", "description": "真源 body sha256，用于幂等判定"},
+    "_sample": {"type": "boolean", "description": "true 表示示例数据，不伪装真实知识"}
+  },
+  "additionalProperties": false
+}

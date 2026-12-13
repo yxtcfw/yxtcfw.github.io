@@ -1,0 +1,31 @@
+[
+  {
+    "name": "平台落地页",
+    "links": [
+      { "label": "流量卡中心", "url": "/h5/flowcard.html" },
+      { "label": "87 号卡", "url": "/h5/haoka87.html" },
+      { "label": "好米商城", "url": "/h5/haomifi.html" },
+      { "label": "卡卡天下", "url": "/h5/kakatx.html" },
+      { "label": "LM3 办卡", "url": "/h5/lm3.html" },
+      { "label": "XV1 号卡", "url": "/h5/xv1.html" }
+    ]
+  },
+  {
+    "name": "注册联盟入口",
+    "links": [
+      { "label": "流量卡中心：待补充", "url": "" },
+      { "label": "87 号卡：待补充", "url": "" },
+      { "label": "好米商城：待补充", "url": "" },
+      { "label": "卡卡天下：待补充", "url": "" },
+      { "label": "LM3 办卡：待补充", "url": "" },
+      { "label": "XV1 号卡：待补充", "url": "" }
+    ]
+  },
+  {
+    "name": "联系方式",
+    "links": [
+      { "label": "电话：待补充", "url": "" },
+      { "label": "微信：待补充", "url": "" }
+    ]
+  }
+]

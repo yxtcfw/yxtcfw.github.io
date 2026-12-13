@@ -1,0 +1,25 @@
+---
+// content 目录通用路由：目录层级即 URL，index.md 是合集列表页，其他 md 是条目页。
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ContentRoute from '../components/ContentRoute.astro';
+import { getContentRoutes } from '../content-routes.mjs';
+
+export function getStaticPaths() {
+  return getContentRoutes()
+    .filter((route) => route.url !== '/')
+    .map((route) => ({
+      params: { slug: route.slug },
+      props: { route },
+    }));
+}
+
+const contentModules = import.meta.glob('../../content/**/*.md', { eager: true });
+const { route } = Astro.props;
+const key = Object.keys(contentModules).find((candidate) => candidate.endsWith(`/${route.relativePath}`));
+if (!key) throw new Error(`缺少内容 MD：${route.relativePath}`);
+const Content = contentModules[key].Content ?? null;
+---
+
+<BaseLayout title={`${route.title} · kb-project`} description={route.summary}>
+  <ContentRoute route={route} Content={Content} />
+</BaseLayout>

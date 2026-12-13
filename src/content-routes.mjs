@@ -1,0 +1,174 @@
+// content 目录路由映射：目录即合集，index.md 是合集列表页，其他 md 是条目页。
+// URL 严格跟随目录层级；零网络、零写回、零客户端脚本。
+import fs from 'node:fs';
+import path from 'node:path';
+import { PROJECT_ROOT, CONTENT_DIR } from './project-root.mjs';
+import { parseCardTitle } from './card-markup.mjs';
+
+export { PROJECT_ROOT, CONTENT_DIR };
+
+function scalar(value) {
+  const trimmed = String(value).trim();
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    return trimmed.slice(1, -1).split(',').map((item) => scalar(item)).filter(Boolean);
+  }
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+export function parseContentFrontMatter(raw) {
+  const text = String(raw ?? '');
+  const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n/);
+  if (!match) return { meta: {}, body: text };
+  const meta = {};
+  let currentList = null;
+  for (const sourceLine of match[1].split('\n')) {
+    const line = sourceLine.replace(/\s+$/, '');
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('- ') && currentList) {
+      meta[currentList].push(scalar(trimmed.slice(2)));
+      continue;
+    }
+    currentList = null;
+    const colon = trimmed.indexOf(':');
+    if (colon < 0) throw new Error(`内容 front matter 行缺少冒号：${trimmed}`);
+    const key = trimmed.slice(0, colon).trim();
+    const rawValue = trimmed.slice(colon + 1).trim();
+    if (rawValue === '') {
+      currentList = key;
+      meta[key] = [];
+      continue;
+    }
+    meta[key] = scalar(rawValue);
+  }
+  return { meta, body: text.slice(match[0].length) };
+}
+
+function humanizeSegment(segment) {
+  return String(segment ?? '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || '未命名';
+}
+
+// 正文 H1 是首卡标题的真源；frontmatter title 继续服务页面 title、SEO 与面包屑。
+export function firstBodyHeading(body) {
+  for (const line of String(body ?? '').split(/\r?\n/)) {
+    const match = line.match(/^\s*#\s+(.+?)\s*#*\s*$/);
+    if (match) return match[1].trim();
+  }
+  return '';
+}
+
+export function contentFiles(dir = CONTENT_DIR, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (name.startsWith('.') || name.startsWith('_')) continue;
+    const full = path.join(dir, name);
+    const stat = fs.statSync(full);
+    if (stat.isDirectory()) contentFiles(full, out);
+    else if (name.endsWith('.md')) out.push(full);
+  }
+  return out;
+}
+
+function routeUrl(segments) {
+  return segments.length ? `/${segments.join('/')}/` : '/';
+}
+
+function routeForFile(file) {
+  const relative = path.relative(CONTENT_DIR, file).split(path.sep).join('/');
+  const withoutExt = relative.replace(/\.md$/, '');
+  const parts = withoutExt.split('/');
+  const isIndex = parts[parts.length - 1] === 'index';
+  const urlSegments = isIndex ? parts.slice(0, -1) : parts;
+  const { meta, body } = parseContentFrontMatter(fs.readFileSync(file, 'utf8'));
+  const headingSource = firstBodyHeading(body);
+  const hero = headingSource ? parseCardTitle(headingSource) : null;
+  const collectionSegments = isIndex ? urlSegments : parts.slice(0, -1);
+  return {
+    file,
+    relativePath: relative,
+    url: routeUrl(urlSegments),
+    slug: urlSegments.join('/'),
+    kind: isIndex ? 'list' : (meta.kind === 'list' ? 'list' : 'entry'),
+    collection: collectionSegments.join('/'),
+    title: String(meta.title ?? '').trim() || hero?.label || humanizeSegment(parts[parts.length - 1]),
+    hero,
+    summary: String(meta.summary ?? '').trim(),
+    meta,
+    breadcrumbItems: [],
+  };
+}
+
+function breadcrumbItemsFor(route, routes) {
+  const segments = route.slug ? route.slug.split('/') : [];
+  const items = [];
+  let prefix = '';
+  for (const segment of segments) {
+    prefix = prefix ? `${prefix}/${segment}` : segment;
+    const listRoute = routes.find((candidate) => candidate.url === `/${prefix}/` && candidate.kind === 'list');
+    const isCurrent = prefix === route.slug;
+    const label = isCurrent ? route.title : (listRoute?.title ?? humanizeSegment(segment));
+    items.push(isCurrent
+      ? { label }
+      : { label, href: `/${prefix}/` });
+  }
+  return items;
+}
+
+export function getContentRoutes() {
+  const routes = contentFiles().map(routeForFile);
+  for (const route of routes) route.breadcrumbItems = breadcrumbItemsFor(route, routes);
+  return routes.sort((a, b) => a.url.localeCompare(b.url));
+}
+
+export function getContentRoute(url) {
+  const normalized = url === '/' ? '/' : `/${String(url).replace(/^\/+|\/+$/g, '')}/`;
+  const route = getContentRoutes().find((candidate) => candidate.url === normalized);
+  if (!route) throw new Error(`找不到内容路由：${normalized}`);
+  return route;
+}
+
+// 插入文章：只取条目页（kind==='entry'，天然排除 index.md），范围是当前合集及其子目录。
+export function contentEntries(collection = '') {
+  return getContentRoutes().filter((route) => (
+    route.kind === 'entry' && (
+      !collection || route.collection === collection || route.collection.startsWith(`${collection}/`)
+    )
+  ));
+}
+
+// 插入合集：只取 index.md 列表页（kind==='list'），默认取全部合集并排除根首页。
+export function contentCollections(collection = '') {
+  return getContentRoutes().filter((route) => (
+    route.kind === 'list' && route.url !== '/' && (
+      !collection || route.collection === collection || route.collection.startsWith(`${collection}/`)
+    )
+  ));
+}
+
+export function listItemsForRoute(route) {
+  if (route.url === '/') {
+    return contentCollections().map((collection) => ({
+      kind: 'collection',
+      title: collection.title,
+      summary: collection.summary || '暂无摘要',
+      href: collection.url,
+    }));
+  }
+
+  return contentEntries(route.collection).map((entry) => ({
+    kind: 'article',
+    title: entry.title,
+    summary: entry.summary || '暂无摘要',
+    footPrimary: String(entry.meta.published_at ?? ''),
+    footSecondary: '',
+    ariaLabel: `阅读正文：${entry.title}`,
+    href: entry.url,
+  }));
+}

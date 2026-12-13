@@ -1,0 +1,69 @@
+---
+import '../styles/site.css';
+import { SITE_NAME, SITE_BRAND, NAV_ITEMS, isExternalNavItem, isNavItemActive } from '../site.config.mjs';
+
+const {
+  title,
+  description = 'kb-project · 一份数据，四处消费',
+}: { title: string; description?: string } = Astro.props;
+
+// 未配置 SITE_URL 时不输出绝对 URL，避免 canonical / og:url 指向 localhost。
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : '';
+const pathname = Astro.url.pathname;
+// header 菜单由 site.config 驱动；enabled=false 的项不渲染，站外项补安全属性。
+const navItems = NAV_ITEMS.filter((item) => item.enabled !== false);
+const brandExternal = isExternalNavItem(SITE_BRAND);
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {canonical && <meta property="og:url" content={canonical} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a
+          class="brand"
+          href={SITE_BRAND.href}
+          {...(brandExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+          aria-current={!brandExternal && isNavItemActive(SITE_BRAND, pathname) ? 'page' : undefined}
+        >{SITE_BRAND.label}</a>
+        <nav aria-label="主导航">
+          {navItems.map((item) => {
+            const external = isExternalNavItem(item);
+            return (
+              <a
+                href={item.href}
+                {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                aria-current={isNavItemActive(item, pathname) ? 'page' : undefined}
+              >{item.label}</a>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="doc-page">
+      <slot />
+    </main>
+    <footer>
+      <span>数据来自公开目录采集 · 地区结论以官方实时审核为准</span>
+    </footer>
+  </body>
+</html>

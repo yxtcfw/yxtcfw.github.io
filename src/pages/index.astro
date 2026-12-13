@@ -1,0 +1,13 @@
+---
+// 根路由薄壳：只选择 content/index.md，并把渲染交给统一 ContentRoute。
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ContentRoute from '../components/ContentRoute.astro';
+import { Content } from '../../content/index.md';
+import { getContentRoute } from '../content-routes.mjs';
+
+const route = getContentRoute('/');
+---
+
+<BaseLayout title={`${route.title} · kb-project`} description={route.summary}>
+  <ContentRoute route={route} Content={Content} />
+</BaseLayout>

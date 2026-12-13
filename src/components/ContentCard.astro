@@ -1,0 +1,40 @@
+---
+// AM-3 · 文章与导航共用的卡片呈现。
+// 四行顺序固定：角标 → 标题 → 简介 → 脚注；零客户端脚本、零正文渲染。
+import { contentCardClasses } from '../content-card.mjs';
+
+const {
+  kind = 'nav',
+  title = '',
+  badge = '',
+  summary = '',
+  foot = {},
+  href = '',
+  ariaLabel = '',
+  class: className = '',
+  ...rest
+} = Astro.props;
+
+const Tag = href ? 'a' : 'article';
+const footText = foot && typeof foot === 'object' ? foot : {};
+const classes = contentCardClasses({ kind, className });
+---
+
+<Tag
+  href={href || undefined}
+  class={classes}
+  role={href ? undefined : 'button'}
+  tabindex={href ? undefined : '0'}
+  aria-label={ariaLabel || title || undefined}
+  {...rest}
+>
+  <div class="card-head">
+    <h3>{title}</h3>
+    {badge && <span class="badge">{badge}</span>}
+  </div>
+  {summary && <p class="card-note">{summary}</p>}
+  <div class="card-foot">
+    <span>{footText.primary}</span>
+    <span>{footText.secondary}</span>
+  </div>
+</Tag>

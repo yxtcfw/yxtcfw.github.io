@@ -1,0 +1,69 @@
+---
+// content 目录统一页面呈现：列表页与条目页共用 Markdown 构建期文章化渲染。
+// 列表内容由 Markdown 中的 {% list ... /%} 占位符驱动，页面不再自动追加动态卡片。
+// 链接三态、空状态、h4 降级仍留待后续渲染规则批次。
+import Breadcrumbs from './Breadcrumbs.astro';
+import { listItemsForRoute } from '../content-routes.mjs';
+import { getEntries } from '../data.mjs';
+
+const { route, Content = null } = Astro.props;
+const isRoot = route.url === '/';
+const isList = route.kind === 'list';
+const listCount = isList ? listItemsForRoute(route).length : 0;
+const parentHref = route.collection ? `/${route.collection}/` : '/';
+const metaText = isRoot
+  ? `条目 ${getEntries().length} 条 · 数据层可从单一源重建`
+  : isList
+    ? `共 ${listCount} 篇`
+    : [route.meta.published_at, route.meta.words ? `${route.meta.words} 字` : '', ...(route.meta.tags ?? [])]
+      .filter(Boolean)
+      .join(' · ');
+
+// 正文 H1 的首卡由 rehype 连同 H1 后内容一起生成；这里只保留无 H1 时的 frontmatter 首卡。
+const hasBodyHero = Boolean(route.hero);
+---
+
+{isList ? (
+  <>
+    <Breadcrumbs items={route.breadcrumbItems} />
+    {!hasBodyHero ? (
+      <section class:list={['doc-hero', isRoot && 'portal-hero']}>
+        <h1>{route.title}</h1>
+        <p class="doc-hero__summary">{route.summary}</p>
+        <p class="meta doc-meta">{metaText}</p>
+      </section>
+    ) : null}
+
+    {Content ? (
+      <div class="article-prose list-prose">
+        <Content />
+      </div>
+    ) : null}
+  </>
+) : (
+  <article class="article-prose">
+    <Breadcrumbs items={route.breadcrumbItems} />
+    {!hasBodyHero ? (
+      <section class="article-hero-card" aria-labelledby="article-title">
+        <h1 id="article-title">{route.title}</h1>
+        <p class="article-hero-card__summary">{route.summary}</p>
+        <p class="article-meta">{metaText}</p>
+      </section>
+    ) : null}
+
+    {Content ? <Content /> : null}
+
+    <section class="article-next-grid" aria-label="延伸阅读">
+      <a class="article-next-card" href={parentHref}>
+        <span class="article-next-card__label">返回</span>
+        <span class="article-next-card__title">{route.collection ? route.collection.split('/').pop() : '首页'}</span>
+        <span class="article-next-card__note">查看同一合集中的其他内容</span>
+      </a>
+      <a class="article-next-card" href="#数据口径">
+        <span class="article-next-card__label">办理前核对</span>
+        <span class="article-next-card__title">数据口径</span>
+        <span class="article-next-card__note">确认可办、市级限制与字段边界</span>
+      </a>
+    </section>
+  </article>
+)}
