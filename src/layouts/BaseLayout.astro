@@ -1,10 +1,10 @@
 ---
 import '../styles/site.css';
-import { SITE_NAME, SITE_BRAND, NAV_ITEMS, isExternalNavItem, isNavItemActive } from '../site.config.mjs';
+import { SITE_NAME, SITE_DESCRIPTION, SITE_BRAND, NAV_ITEMS, isExternalNavItem, isNavItemActive } from '../site.config.mjs';
 
 const {
   title,
-  description = 'kb-project · 一份数据，四处消费',
+  description = SITE_DESCRIPTION,
 }: { title: string; description?: string } = Astro.props;
 
 // 未配置 SITE_URL 时不输出绝对 URL，避免 canonical / og:url 指向 localhost。

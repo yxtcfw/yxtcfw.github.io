@@ -1,7 +1,7 @@
 {
-  "name": "kb-project",
-  "short_name": "kb-project",
-  "description": "kb-project · 一份数据，四处消费",
+  "name": "同创号卡",
+  "short_name": "同创号卡",
+  "description": "同创号卡 · 一份数据，四处消费",
   "lang": "zh-CN",
   "start_url": "/",
   "display": "standalone",

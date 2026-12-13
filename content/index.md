@@ -1,7 +1,7 @@
 ---
 kind: list
 title: 一份数据，四处消费
-summary: 本站点消费 kb-project/data/ 的条目、FAQ 与知识 JSON；文章与首页统计直接由 content 目录下的 Markdown 构建期派生，不入 JSON。数据层由 Python 脚本构建，前端不写数据。
+summary: 本站点消费数据目录下的条目、FAQ 与知识 JSON；文章与首页统计直接由 content 目录下的 Markdown 构建期派生，不入 JSON。数据层由 Python 脚本构建，前端不写数据。
 tags:
   - 数据
   - 知识库

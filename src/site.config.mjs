@@ -10,8 +10,8 @@
 const PLACEHOLDER_SITE_URL = 'https://example.com';
 
 export const SITE_URL = 'https://hk.yxtcfw.cn';
-export const SITE_NAME = 'kb-project';
-export const SITE_DESCRIPTION = 'kb-project · 一份数据，四处消费';
+export const SITE_NAME = '同创号卡';
+export const SITE_DESCRIPTION = '同创号卡 · 一份数据，四处消费';
 export const SITE_LANG = 'zh-CN';
 export const SITE_LOCALE = 'zh_CN';
 
@@ -44,7 +44,7 @@ export function siteOrigin(value = SITE_URL) {
 // ---- header 菜单配置 ----
 
 // 左上角站点标识：文字与跳转地址。
-export const SITE_BRAND = Object.freeze({ label: 'kb-project', href: '/' });
+export const SITE_BRAND = Object.freeze({ label: '同创号卡', href: '/' });
 
 // 主导航菜单项，按数组顺序渲染。
 // - label:   显示文字

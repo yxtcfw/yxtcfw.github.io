@@ -3,6 +3,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentRoute from '../components/ContentRoute.astro';
 import { getContentRoutes } from '../content-routes.mjs';
+import { SITE_NAME } from '../site.config.mjs';
 
 export function getStaticPaths() {
   return getContentRoutes()
@@ -20,6 +21,6 @@ if (!key) throw new Error(`缺少内容 MD：${route.relativePath}`);
 const Content = contentModules[key].Content ?? null;
 ---
 
-<BaseLayout title={`${route.title} · kb-project`} description={route.summary}>
+<BaseLayout title={`${route.title} · ${SITE_NAME}`} description={route.summary}>
   <ContentRoute route={route} Content={Content} />
 </BaseLayout>
