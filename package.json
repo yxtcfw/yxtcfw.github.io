@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/build-ai-sitemap.mjs --check",
     "build:data": "node plugins/kb-data/bin/prepare-data.mjs",
+    "build:ai": "node scripts/build-ai-sitemap.mjs --check",
     "preview": "astro preview"
   },
   "dependencies": {

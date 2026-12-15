@@ -9,7 +9,7 @@ export function GET() {
   const warning = configured
     ? ''
     : `# 占位域名：SITE_URL 仍为 ${resolved}，请在 src/site.config.mjs 填入真实域名后重建\n\n`;
-  const body = `${warning}User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
+  const body = `${warning}User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n# AI 站点地图 / 知识库：${origin}/llms.txt\n`;
 
   return new Response(body, {
     headers: { 'content-type': 'text/plain; charset=utf-8' },

@@ -70,7 +70,6 @@ export function dataWatchPaths(root) {
     path.join(PLUGIN_DATA_SOURCE, 'faqs.json'),
     path.join(PLUGIN_DATA_SOURCE, 'schema', '*.json'),
     path.join(PLUGIN_PYTHON, '*.py'),
-    path.join(PLUGIN_PYTHON, 'collectors', '**', '*.py'),
   ];
 }
 

@@ -1,13 +1,12 @@
 # kb-project
 
-当前定位：**Astro 静态内容站 + 独立数据采集/数据层插件**。  
-一份数据真源由 Python 脚本采集、清洗并输出到 `data/`；Astro 只消费构建期数据并把 `content/` 下的 Markdown 渲染为静态页面。已移除 Vue 工具页与 promo 单文件落地页；6 个平台的 H5 落地页以自包含 HTML 形式保留。
+当前定位：**Astro 静态内容站 + 数据层处理插件**。  
+数据真源由人工或外部流程维护，Python 脚本只做清洗、派生和校验并输出到 `data/`；Astro 只消费构建期数据并把 `content/` 下的 Markdown 渲染为静态页面。实时六平台 API 选卡能力保留在 `hao-card-ai-picker` Skill 中，项目内不再保留采集脚本。已移除 Vue 工具页与 promo 单文件落地页；6 个平台的 H5 落地页以自包含 HTML 形式保留。
 
 ## 当前范围
 
-- `plugins/kb-data/`：数据采集与数据层插件。
-  - `python/process.py`：11 个子命令统一入口（条目采集、详情补抽、地区清洗、标题清洗、FAQ/knowledge 转换等）；默认零网络、零写盘，必须显式 `--network --apply` 才联网落盘。
-  - `python/collectors/catalog/`：6 个平台各自一个自包含 adapter，源清单与接口参数内置，生产不依赖 `config/*.json`。
+- `plugins/kb-data/`：数据层处理插件。
+  - `python/process.py`：9 个子命令统一入口（地区清洗、标题清洗、FAQ/knowledge 转换等）；默认 dry-run、零写盘，必须显式 `--apply` 才落盘。
   - `python/build.py`：从真源构建 `data/` 派生数据；`python/verify.py` 做临时副本数据构建校验，`tests/` 存在时附带 Python 单测。
   - `data-source/`：真源，含 entries、faqs、knowledge-source 与 schema；派生数据在站点 `data/`，最终产物由脚本直接写入 `data/`，不保留前端过程产物。
 - `data/`：最终派生数据，含 index、export、knowledge、schema 与 manifest。前端专用 `public/knowledge-bodies.json` 已删除。
@@ -25,6 +24,7 @@
 - 单文件 promo/landing.html（未恢复）；模板化 H5 生成链与 `src/landing/` 已删除，`plugins/kb-landing/` 仅负责把根 `h5/` 静态页复制到产物并提供 dev 路由。
 - 前端专用 `public/knowledge-bodies.json` 与 knowledge bodies 导出钩子。
 - `tests/` 目录与 `npm test` 脚本；CI 只保留数据构建校验与站点构建。
+- 项目内数据采集代码：`fetch.py`、`refresh_cards.py`、`export_cards.py`、`collectors/catalog/`、定时刷新工作流与用户油猴脚本；实时选卡使用 `hao-card-ai-picker` Skill。
 
 ## 命令
 
@@ -36,28 +36,32 @@ $PY plugins/kb-data/python/build.py --root .
 $PY plugins/kb-data/bin/prepare-data.mjs
 KB_PYTHON=$PY npm run build:data
 
-# 采集与清洗（默认 dry-run；--network / --apply 必须显式给出）
+# 数据清洗（默认 dry-run；--apply 必须显式给出）
 $PY plugins/kb-data/python/process.py --help
-$PY plugins/kb-data/python/process.py ingest-entries --root .
-$PY plugins/kb-data/python/process.py ingest-entries --root . --network --apply
-$PY plugins/kb-data/python/process.py ingest-details --root . --network --apply --clear-missing
 $PY plugins/kb-data/python/process.py classify-regions --root .
 $PY plugins/kb-data/python/process.py normalize-multisource --root . --apply
 
-# 检索与取数
+# 检索
 $PY plugins/kb-data/python/search.py "关键词" --root . --type all --k 5
-$PY plugins/kb-data/python/fetch.py --repo owner/name --commit <40位SHA> --root . --check
-$PY plugins/kb-data/python/fetch.py --repo owner/name --commit <40位SHA> --root . --network
 
 # 一键校验（无 tests/ 时只做临时副本数据构建）
 $PY plugins/kb-data/python/verify.py --root .
 
 # Astro 内容站
 npm install
-npm run build     # 自动重建 data/，输出静态站点到 dist/
+npm run build     # 自动重建 data/，输出静态站点到 dist/，并生成 AI 站点地图
+npm run build:ai  # 仅从 content/ 重建 AI 站点地图与知识库产物
 npm run dev       # 本地预览
 npm run preview   # 预览构建产物
 ```
+
+## AI 站点地图 / 知识库
+
+- `scripts/build-ai-sitemap.mjs` 是构建器，从 `content/` 路由真源生成产物；零网络、不写回 `content/` 或 `data/`，只写 `dist/`。
+- 产物：`/llms.txt`（AI 站点地图 / 导读）、`/llms-full.txt`（全站知识库正文）、`/ai-index.json`（结构化索引）、`/ai-prompt.txt`（可复制 Prompt），以及每个页面同路径的 `index.md` Markdown 镜像。
+- `llms.txt` 遵循 v2.1 结构：H1 站点名 + 简短 blockquote + `Base URL:` + H2 分区；内容链接指向同路径 `index.md`，全量语料入口标注为按需读取。
+- 任意 AI 网站拿到 `https://hk.yxtcfw.cn/` 后，可经 `robots.txt` 注释、页面 `<link rel="describedby">`、页脚链接或直接访问 `/llms.txt` 发现入口；需要全文时再读 `/llms-full.txt`。
+- H5 落地页继续不进 sitemap、不进 AI 知识库；AI 引用需保留页面 URL 与发布日期，资费 / 地区 / 年龄以官方下单页实时校验为准。
 
 ## 站点配置（SEO）
 

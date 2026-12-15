@@ -10,6 +10,8 @@ const {
 // 未配置 SITE_URL 时不输出绝对 URL，避免 canonical / og:url 指向 localhost。
 const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : '';
 const pathname = Astro.url.pathname;
+// AI 入口发现：每页暴露同路径 Markdown 镜像与根级 llms.txt。
+const markdownUrl = pathname === '/' ? '/index.md' : `${pathname.replace(/\/+$/, '')}/index.md`;
 // header 菜单由 site.config 驱动；enabled=false 的项不渲染，站外项补安全属性。
 const navItems = NAV_ITEMS.filter((item) => item.enabled !== false);
 const brandExternal = isExternalNavItem(SITE_BRAND);
@@ -34,6 +36,8 @@ const brandExternal = isExternalNavItem(SITE_BRAND);
     <meta property="og:description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
     {canonical && <meta property="og:url" content={canonical} />}
+    <link rel="alternate" type="text/markdown" href={markdownUrl} title="Markdown 版本" />
+    <link rel="describedby" type="text/plain" href="/llms.txt" title="AI 站点地图" />
   </head>
   <body>
     <a class="skip-link" href="#main">跳到主要内容</a>
@@ -64,6 +68,7 @@ const brandExternal = isExternalNavItem(SITE_BRAND);
     </main>
     <footer>
       <span>数据来自公开目录采集 · 地区结论以官方实时审核为准</span>
+      <a href="/llms.txt">AI 站点地图 / 知识库</a>
     </footer>
   </body>
 </html>
