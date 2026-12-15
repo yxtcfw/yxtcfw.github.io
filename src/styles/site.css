@@ -53,8 +53,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  line-height: 1.7;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  line-height: 1.75;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -120,10 +120,12 @@ footer {
   text-align: center;
 }
 
-h1 { font-size: 26px; margin: 0 0 12px; line-height: 1.35; }
-h2 { font-size: 20px; margin: 24px 0 10px; line-height: 1.4; }
+h1 { font-size: 26px; margin: 0 0 12px; line-height: 1.3; text-wrap: balance; }
+h2 { font-size: 20px; margin: 24px 0 10px; line-height: 1.35; text-wrap: balance; }
+h3 { line-height: 1.45; text-wrap: balance; }
 main > h1, .panel > h1 { padding-left: 12px; border-left: 4px solid var(--accent); }
-p { margin: 8px 0; }
+p { margin: 8px 0; text-wrap: pretty; }
+li { text-wrap: pretty; }
 
 .breadcrumbs {
   margin: 0 0 10px;
@@ -424,13 +426,13 @@ article > h2 { margin-top: 28px; }
   display: flex; flex-wrap: wrap; gap: 6px;
   margin: 0 0 18px; color: var(--muted); font-size: 12px;
 }
-.article-prose h1 { margin: 0 0 14px; font-size: 26px; line-height: 1.35; }
+.article-prose h1 { margin: 0 0 14px; font-size: 26px; line-height: 1.3; }
 .article-prose h2 {
   margin: 30px 0 10px; padding-bottom: 6px;
-  border-bottom: 1px solid var(--line); font-size: 20px;
+  border-bottom: 1px solid var(--line); font-size: 20px; line-height: 1.35;
 }
-.article-prose h3 { margin: 22px 0 8px; font-size: 16px; }
-.article-prose p, .article-prose li { margin: 0 0 12px; }
+.article-prose h3 { margin: 22px 0 8px; font-size: 16px; line-height: 1.45; }
+.article-prose p, .article-prose li { margin: 0 0 12px; text-wrap: pretty; }
 .article-prose ul, .article-prose ol { padding-left: 22px; }
 .article-prose blockquote {
   margin: 0 0 18px; padding: 10px 14px;
@@ -440,7 +442,8 @@ article > h2 { margin-top: 28px; }
 .article-prose blockquote p { margin: 0; }
 .article-prose table {
   width: 100%; margin: 0 0 20px; border-collapse: collapse;
-  font-size: 12px; display: block; overflow-x: auto;
+  font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums;
+  display: block; overflow-x: auto;
 }
 .article-prose th, .article-prose td {
   padding: 8px 10px; text-align: left; white-space: nowrap;
