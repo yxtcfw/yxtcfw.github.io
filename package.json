@@ -2,7 +2,20 @@
   "name": "kb-project-site",
   "version": "0.1.0",
   "private": true,
+  "description": "当前定位：**Astro 静态内容站 + 数据层处理插件**。   数据真源由人工或外部流程维护，Python 脚本只做清洗、派生和校验并输出到 `data/`；Astro 只消费构建期数据并把 `content/` 下的 Markdown 渲染为静态页面。实时六平台 API 选卡能力保留在 `hao-card-ai-picker` Skill 中，项目内不再保留采集脚本。已移除 Vue 工具页与 promo 单文件落地页；6 个平台的 H5 落地页以自包含 HTML 形式保留。",
+  "homepage": "https://github.com/yxtcfw/hk#readme",
+  "bugs": {
+    "url": "https://github.com/yxtcfw/hk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yxtcfw/hk.git"
+  },
   "type": "module",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/build-ai-sitemap.mjs --check",
