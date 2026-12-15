@@ -55,13 +55,47 @@ function humanizeSegment(segment) {
     .trim() || '未命名';
 }
 
-// 正文 H1 是首卡标题的真源；frontmatter title 继续服务页面 title、SEO 与面包屑。
+// 正文 H1 是首卡标题的真源；frontmatter title 只在无 H1 时兜底。
 export function firstBodyHeading(body) {
   for (const line of String(body ?? '').split(/\r?\n/)) {
     const match = line.match(/^\s*#\s+(.+?)\s*#*\s*$/);
     if (match) return match[1].trim();
   }
   return '';
+}
+
+// Markdown 转单行纯文本：用于把首卡导语喂给 description 与知识库摘要。
+function plainText(markdown) {
+  return String(markdown ?? '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    // 竖线按钮（如办理入口）是交互元素，整段剔除，不进 description/知识库摘要。
+    .replace(/\|\s*\[([^\]]+)\]\([^)]*\)\s*\|/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// H1 首卡内容：标题取 H1 纯文本，导语取 H1 之后到首个标题/列表宏之前的段落。
+// 有 H1 时页面 title/description 与知识库摘要统一用这里，保证与可见首卡一致；
+// 无 H1 时调用方回退 frontmatter。
+export function heroCardContent(body) {
+  const lines = String(body ?? '').split(/\r?\n/);
+  let h1Index = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (/^\s*#\s+/.test(lines[i])) { h1Index = i; break; }
+  }
+  if (h1Index < 0) return { heading: '', intro: '' };
+  const heading = parseCardTitle(lines[h1Index]).label || '';
+  const introLines = [];
+  for (let i = h1Index + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*#{1,6}\s+/.test(line) || /^\s*\{%/.test(line)) break;
+    introLines.push(line);
+  }
+  return { heading, intro: plainText(introLines.join('\n')) };
 }
 
 export function contentFiles(dir = CONTENT_DIR, out = []) {
@@ -89,6 +123,7 @@ function routeForFile(file) {
   const { meta, body } = parseContentFrontMatter(fs.readFileSync(file, 'utf8'));
   const headingSource = firstBodyHeading(body);
   const hero = headingSource ? parseCardTitle(headingSource) : null;
+  const card = heroCardContent(body);
   const collectionSegments = isIndex ? urlSegments : parts.slice(0, -1);
   return {
     file,
@@ -97,9 +132,9 @@ function routeForFile(file) {
     slug: urlSegments.join('/'),
     kind: isIndex ? 'list' : (meta.kind === 'list' ? 'list' : 'entry'),
     collection: collectionSegments.join('/'),
-    title: String(meta.title ?? '').trim() || hero?.label || humanizeSegment(parts[parts.length - 1]),
+    title: card.heading || hero?.label || String(meta.title ?? '').trim() || humanizeSegment(parts[parts.length - 1]),
     hero,
-    summary: String(meta.summary ?? '').trim(),
+    summary: card.intro || String(meta.summary ?? '').trim(),
     meta,
     breadcrumbItems: [],
   };

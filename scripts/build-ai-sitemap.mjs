@@ -81,7 +81,8 @@ function markdownUrlFor(url) {
 }
 
 function routeDescription(route, parsed) {
-  const direct = oneLine(parsed.meta?.summary ?? route.summary ?? route.meta?.summary);
+  // 与页面 description 同源：有正文 H1 时取 H1 首卡导语，无 H1 时取 frontmatter summary。
+  const direct = oneLine(route?.summary ?? parsed.meta?.summary ?? route.meta?.summary);
   if (direct) return direct;
   const fallback = stripLeadingH1(parsed.body)
     .split(/\n{2,}/)
