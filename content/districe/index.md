@@ -14,12 +14,19 @@ tags:
 
 ## 平台套餐测评
 
-- [172号卡套餐测评：60条怎么挑](/flowcard/overview/) · 联通、广电为主，标题标称与通用流量的差异样本多。
-- [翼卡云套餐测评：40条怎么挑](/haoka87/overview/) · 广电与联通接近，29 元档集中。
-- [号易套餐测评：12条怎么挑](/haomifi/overview/) · 省内专属卡为主，运营商标注缺失较多。
-- [共创号卡套餐测评：10条怎么挑](/kakatx/overview/) · 广电、移动省内定向卡为主。
-- [卡业联盟套餐测评：120条怎么挑](/lm3/overview/) · 样本最大，适合跨运营商大样本对比。
-- [浩卡联盟套餐测评：80条怎么挑](/xv1/overview/) · 全国可发口径为主，大流量卡集中。
+- [172号卡套餐测评：60条怎么挑](/flowcard/overview/) · 联通、广电为主，标题标称与通用流量的差异样本多；[办理教程](/flowcard/apply-guide/)。
+- [翼卡云套餐测评：40条怎么挑](/haoka87/overview/) · 广电与联通接近，29 元档集中；[办理教程](/haoka87/apply-guide/)。
+- [号易套餐测评：12条怎么挑](/haomifi/overview/) · 省内专属卡为主，运营商标注缺失较多；[办理教程](/haomifi/apply-guide/)。
+- [共创号卡套餐测评：10条怎么挑](/kakatx/overview/) · 广电、移动省内定向卡为主；[办理教程](/kakatx/apply-guide/)。
+- [卡业联盟套餐测评：120条怎么挑](/lm3/overview/) · 样本最大，适合跨运营商大样本对比；[办理教程](/lm3/apply-guide/)。
+- [浩卡联盟套餐测评：80条怎么挑](/xv1/overview/) · 全国可发口径为主，大流量卡集中；[办理教程](/xv1/apply-guide/)。
+
+## 办理教程
+
+- [流量卡办理前核对清单](/districe/apply-checklist-20261215/) · 按地区、年龄、通用流量、合约期顺序核对。
+- [流量卡通用流量怎么核对](/districe/general-flow-guide-20261215/) · 标题 G 与结构化字段对照，别把总流量当通用。
+- [19元、29元、39元流量卡怎么选](/districe/monthly-tier-guide-20261215/) · 按月租档算真实成本。
+- 平台专项：[172号卡](/flowcard/apply-guide/) · [翼卡云](/haoka87/apply-guide/) · [号易](/haomifi/apply-guide/) · [共创号卡](/kakatx/apply-guide/) · [卡业联盟](/lm3/apply-guide/) · [浩卡联盟](/xv1/apply-guide/)。
 
 ## 选卡攻略
 
