@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>API 实时选卡测评 · 同创号卡</title>
+<title>API 实时选卡测评 · 号卡同创助手</title>
 <style>
   :root {
     --paper: #F7F2E9;
@@ -348,7 +348,7 @@
   <section id="platform" class="screen">
     <div class="quiz-top">
       <span class="eyebrow">第一步 · 选平台</span>
-      <span class="brandline">同创号卡</span>
+      <span class="brandline">号卡同创助手</span>
     </div>
     <div class="question">先看哪个平台？</div>
     <p class="hint">每次只加载一个平台的接口数据；切换平台会重新读取。卡业联盟的地区原文最完整。</p>
@@ -360,7 +360,7 @@
     <div class="quiz-top">
       <button class="back-btn" id="backBtn">← 上一步</button>
       <span class="step-count" id="stepCount">01 / 03</span>
-      <span class="brandline" id="quizSource">同创号卡</span>
+      <span class="brandline" id="quizSource">号卡同创助手</span>
     </div>
     <div class="progress" id="progress" role="progressbar" aria-label="测评进度" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"></div>
     <div class="step-body" id="stepBody"></div>
@@ -381,7 +381,7 @@
     <div class="api-error" id="apiError"></div>
     <div class="card-list" id="cardList"></div>
     <div class="sticky">
-      <button class="primary-btn" id="copyBtn">复制结果给同创号卡助手</button>
+      <button class="primary-btn" id="copyBtn">复制结果给号卡同创助手</button>
       <div class="sticky-row">
         <button class="ghost-btn" id="otherPlatformBtn">查看其他平台</button>
         <button class="ghost-btn" id="refreshBtn">刷新当前平台</button>
@@ -407,7 +407,7 @@
   <div class="copy-sheet" id="copySheet" role="dialog" aria-modal="true" aria-label="手动复制">
     <div class="copy-sheet-card">
       <div class="copy-sheet-head"><b id="copySheetTitle">手动复制</b><button class="copy-sheet-close" id="copySheetClose" type="button">关闭</button></div>
-      <p class="copy-sheet-tip" id="copySheetTip">文本已选中，长按选择“拷贝”，然后发给同创号卡助手。</p>
+      <p class="copy-sheet-tip" id="copySheetTip">文本已选中，长按选择“拷贝”，然后发给号卡同创助手。</p>
       <textarea id="copySheetText" readonly></textarea>
       <div class="copy-sheet-actions">
         <button class="ghost-btn" id="copySheetPrev" type="button">上一段</button>
@@ -1486,7 +1486,7 @@
 
   function copyHeaderLines() {
     var entry = cache[state.source] || { fetchedAt: "", warning: "" };
-    return ["【同创号卡 · API 实时市级粗筛】",
+    return ["【号卡同创助手 · API 实时市级粗筛】",
             "条件：" + conditionsText(),
             "平台数据源：" + label(state.source) + "（API 列表实时读取）",
             "读取时间：" + (entry.fetchedAt || "未知"),
@@ -1543,7 +1543,7 @@
 
   function makeCardDetailText(c) {
     var area = state.province === "全国" ? "全国" : (state.province + (state.city ? " · " + state.city : ""));
-    var lines = ["【同创号卡 · 单条号卡详情】", "标题：" + c.title, "平台：" + label(c.source),
+    var lines = ["【号卡同创助手 · 单条号卡详情】", "标题：" + c.title, "平台：" + label(c.source),
                  "月租：" + (c.monthlyFee == null ? "—" : c.monthlyFee + "元"),
                  "通用流量：" + (c.generalFlow == null ? "—" : c.generalFlow + "G"),
                  "通话：" + (c.voiceMinutes == null ? "—" : c.voiceMinutes + "分钟"),
@@ -1578,8 +1578,8 @@
       ? "手动复制 · 第 " + (copyIndex + 1) + " / " + list.length + " 段"
       : "手动复制";
     $("copySheetTip").textContent = autoFailed
-      ? "自动复制被浏览器拦截。文本已选中，长按选择“拷贝”，然后发给同创号卡助手。"
-      : (list.length > 1 ? "文本较长已分段。选中后长按“拷贝”，复制完点“下一段”。" : "文本已选中，长按选择“拷贝”，然后发给同创号卡助手。");
+      ? "自动复制被浏览器拦截。文本已选中，长按选择“拷贝”，然后发给号卡同创助手。"
+      : (list.length > 1 ? "文本较长已分段。选中后长按“拷贝”，复制完点“下一段”。" : "文本已选中，长按选择“拷贝”，然后发给号卡同创助手。");
     renderCopySheet();
   }
   function renderCopySheet() {

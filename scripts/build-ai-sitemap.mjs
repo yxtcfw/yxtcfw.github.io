@@ -87,7 +87,7 @@ function routeDescription(route, parsed) {
     .split(/\n{2,}/)
     .map((paragraph) => oneLine(paragraph))
     .find((paragraph) => paragraph && !paragraph.startsWith('#') && !paragraph.startsWith('|'));
-  return fallback || '同创号卡内容页。';
+  return fallback || '号卡同创助手内容页。';
 }
 
 const LABEL_OVERRIDES = new Map([
