@@ -322,10 +322,10 @@ export default function rehypeArticleSections() {
         if (isListSlot(node)) events.push({ type: 'slot', index, node });
         else if (isElement(node, 'h3')) events.push({ type: 'h3', index });
       });
-      if (events.length === 0 || !events.some((event) => event.type === 'h3')) {
-        tree.children = children;
-        return;
-      }
+    if (events.length === 0 || !events.some((event) => event.type === 'h3')) {
+      tree.children = [...heroPrefix, ...children];
+      return;
+    }
 
       const seen = new Set();
       const output = [];
