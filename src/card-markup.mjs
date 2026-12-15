@@ -5,6 +5,9 @@ const URL_CAPTURE = String.raw`(?:[^()\s]|\([^()\s]*\))+`;
 const IMAGE_PATTERN = new RegExp(String.raw`^!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)$`);
 const LINKED_IMAGE_PATTERN = new RegExp(String.raw`^\[\s*!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)$`);
 const LINK_PATTERN = new RegExp(String.raw`^\[([^\]]+)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)$`);
+const INLINE_LINKED_IMAGE_PATTERN = new RegExp(String.raw`\[\s*!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
+const INLINE_IMAGE_PATTERN = new RegExp(String.raw`!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
+const INLINE_BARE_IMAGE_PATTERN = new RegExp(String.raw`!\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
 const PIPE_BUTTON_PATTERN = new RegExp(String.raw`\|\s*\[([^\]]+)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\|`, 'g');
 // 代码块与表格不参与竖线按钮转换：表格列分隔符属于表格语法，不应被误判成按钮标记。
 const SKIP_TAGS = new Set(['code', 'pre', 'script', 'style', 'table']);
@@ -33,12 +36,65 @@ export function isSafeUrl(value) {
   return /^https?:\/\/[^\s)]+$/i.test(href);
 }
 
+function titleBackground(src, alt = '') {
+  return src ? { src: String(src), alt: String(alt ?? '') } : null;
+}
+
+export function hasTitleBackground(parsed) {
+  return Boolean(parsed?.background?.src);
+}
+
+export function titleBackgroundStyle(parsed) {
+  if (!hasTitleBackground(parsed)) return '';
+  // JSON.stringify 给出带引号的 CSS 字符串，同时转义反斜杠与双引号。
+  return `--hero-image-url:url(${JSON.stringify(parsed.background.src)})`;
+}
+
+export function withTitleBackground(properties = {}, parsed = null, className = []) {
+  const source = properties && typeof properties === 'object' ? properties : {};
+  const props = { ...source };
+  const classes = Array.isArray(source.className)
+    ? [...source.className]
+    : String(source.className ?? '').split(/\s+/).filter(Boolean);
+  const additions = Array.isArray(className) ? className : [className];
+  for (const name of additions.filter(Boolean)) {
+    if (!classes.includes(name)) classes.push(name);
+  }
+  if (classes.length) props.className = classes;
+  const style = titleBackgroundStyle(parsed);
+  if (style) props.style = [style, source.style].filter(Boolean).join(';');
+  return props;
+}
+
 function stripHeading(source) {
   return String(source ?? '')
     .trim()
     .replace(/^#{1,6}\s+/, '')
     .replace(/\s+#+\s*$/, '')
     .trim();
+}
+
+function extractInlineTitleImages(source) {
+  let cleaned = String(source ?? '');
+  const images = [];
+  for (const match of cleaned.matchAll(INLINE_LINKED_IMAGE_PATTERN)) {
+    images.push({ alt: match[1] || '', src: match[2], href: match[3] });
+  }
+  cleaned = cleaned.replace(INLINE_LINKED_IMAGE_PATTERN, '');
+  for (const match of cleaned.matchAll(INLINE_IMAGE_PATTERN)) {
+    images.push({ alt: match[1] || '', src: match[2], href: '' });
+  }
+  cleaned = cleaned.replace(INLINE_IMAGE_PATTERN, '');
+  for (const match of cleaned.matchAll(INLINE_BARE_IMAGE_PATTERN)) {
+    images.push({ alt: '', src: match[1], href: '' });
+  }
+  cleaned = cleaned.replace(INLINE_BARE_IMAGE_PATTERN, '').replace(/\s+/g, ' ').trim();
+  return {
+    cleaned,
+    image: images.find((item) => isSafeUrl(item.src)) || null,
+    fallbackAlt: images[0]?.alt || '',
+    hasImageSyntax: images.length > 0,
+  };
 }
 
 export function parseCardTitle(value) {
@@ -53,6 +109,8 @@ export function parseCardTitle(value) {
         alt: alt || '',
         src: imageSrc,
         href: isSafeUrl(href) ? href : '',
+        background: titleBackground(imageSrc, alt),
+        hasText: false,
       };
     }
   }
@@ -61,19 +119,65 @@ export function parseCardTitle(value) {
   if (image) {
     const [, alt, imageSrc] = image;
     if (isSafeUrl(imageSrc)) {
-      return { kind: 'image', label: alt || '', alt: alt || '', src: imageSrc, href: '' };
+      return {
+        kind: 'image',
+        label: alt || '',
+        alt: alt || '',
+        src: imageSrc,
+        href: '',
+        background: titleBackground(imageSrc, alt),
+        hasText: false,
+      };
     }
+  }
+
+  const inline = extractInlineTitleImages(source);
+  if (inline.hasImageSyntax) {
+    const background = inline.image ? titleBackground(inline.image.src, inline.image.alt) : null;
+    const label = inline.cleaned;
+    if (!label) {
+      return {
+        kind: 'image',
+        label: inline.image?.alt || inline.fallbackAlt || '',
+        alt: inline.image?.alt || inline.fallbackAlt || '',
+        src: inline.image?.src || '',
+        href: '',
+        background,
+        hasText: false,
+      };
+    }
+    const inlineLink = label.match(LINK_PATTERN);
+    if (inlineLink && isSafeUrl(inlineLink[2])) {
+      return {
+        kind: 'link',
+        label: inlineLink[1],
+        alt: inline.image?.alt || inline.fallbackAlt || '',
+        src: inline.image?.src || '',
+        href: inlineLink[2],
+        background,
+        hasText: true,
+      };
+    }
+    return {
+      kind: 'text',
+      label,
+      alt: inline.image?.alt || inline.fallbackAlt || '',
+      src: inline.image?.src || '',
+      href: '',
+      background,
+      hasText: true,
+    };
   }
 
   const link = source.match(LINK_PATTERN);
   if (link) {
     const [, label, href] = link;
     if (isSafeUrl(href)) {
-      return { kind: 'link', label, alt: '', src: '', href };
+      return { kind: 'link', label, alt: '', src: '', href, hasText: true };
     }
   }
 
-  return { kind: 'text', label: source, alt: '', src: '', href: '' };
+  return { kind: 'text', label: source, alt: '', src: '', href: '', hasText: Boolean(source) };
 }
 
 function findNode(node, predicate) {
@@ -89,48 +193,90 @@ function findNode(node, predicate) {
 export function nodeTextValue(node) {
   if (!node) return '';
   if (node.type === 'text') return String(node.value ?? '');
-  if (isElement(node, 'img')) return String(node.properties?.alt ?? '');
+  if (isElement(node, 'img')) return '';
   if (Array.isArray(node.children)) return node.children.map(nodeTextValue).join('');
   return '';
+}
+
+function collectTitleImages(node, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (isElement(node, 'img')) {
+    out.push({
+      src: String(node.properties?.src ?? ''),
+      alt: String(node.properties?.alt ?? ''),
+    });
+    return out;
+  }
+  for (const child of node.children ?? []) collectTitleImages(child, out);
+  return out;
+}
+
+export function stripTitleImageNodes(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (isElement(node, 'img')) return null;
+  const copy = { ...node };
+  if (Array.isArray(node.children)) {
+    copy.children = node.children
+      .map(stripTitleImageNodes)
+      .filter(Boolean)
+      .filter((child) => !(isElement(child, 'a') && !(child.children ?? []).length));
+  }
+  return copy;
 }
 
 export function parseCardTitleNode(node) {
   if (!node || typeof node !== 'object') return parseCardTitle('');
 
-  const image = findNode(node, (item) => isElement(item, 'img'));
-  if (image) {
-    const src = String(image.properties?.src ?? '');
-    const alt = String(image.properties?.alt ?? nodeTextValue(node).trim());
-    if (!isSafeUrl(src)) return { kind: 'text', label: alt, alt: '', src: '', href: '' };
-    const link = findNode(node, (item) => (
-      isElement(item, 'a') && !hasClassName(item, 'card-button') && isSafeUrl(item.properties?.href)
-    ));
-    if (link) {
-      return {
-        kind: 'linkedImage',
-        label: alt,
-        alt,
-        src,
-        href: String(link.properties.href),
-      };
-    }
-    return { kind: 'image', label: alt, alt, src, href: '' };
-  }
-
+  const images = collectTitleImages(node);
+  const cleanedNode = stripTitleImageNodes(node);
+  const text = nodeTextValue(cleanedNode).trim();
+  const safeImage = images.find((item) => isSafeUrl(item.src)) || null;
+  const fallbackAlt = images[0]?.alt || '';
   const link = findNode(node, (item) => (
     isElement(item, 'a') && !hasClassName(item, 'card-button') && isSafeUrl(item.properties?.href)
   ));
-  if (link) {
+
+  if (images.length) {
+    const alt = safeImage?.alt || fallbackAlt;
+    const background = safeImage ? titleBackground(safeImage.src, alt) : null;
+    if (!text) {
+      return {
+        kind: link ? 'linkedImage' : 'image',
+        label: alt,
+        alt,
+        src: safeImage?.src || '',
+        href: link ? String(link.properties.href) : '',
+        background,
+        hasText: false,
+      };
+    }
     return {
-      kind: 'link',
-      label: nodeTextValue(node).trim(),
-      alt: '',
-      src: '',
-      href: String(link.properties.href),
+      kind: link ? 'link' : 'text',
+      label: text,
+      alt,
+      src: safeImage?.src || '',
+      href: link ? String(link.properties.href) : '',
+      background,
+      hasText: true,
     };
   }
 
-  return parseCardTitle(nodeTextValue(node).trim());
+  const parsedText = parseCardTitle(text);
+  // GFM 会把 `!(https://...)` 中的 URL 自动转成链接；先识别裸图语法，避免误判成普通链接卡。
+  if (parsedText.background) return parsedText;
+
+  if (link) {
+    return {
+      kind: 'link',
+      label: text,
+      alt: '',
+      src: '',
+      href: String(link.properties.href),
+      hasText: Boolean(text),
+    };
+  }
+
+  return parsedText;
 }
 
 export function cardMarkupNodes(value) {

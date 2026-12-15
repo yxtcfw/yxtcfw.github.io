@@ -68,6 +68,7 @@ export function firstBodyHeading(body) {
 function plainText(markdown) {
   return String(markdown ?? '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!\(([^)]*)\)/g, '')
     // 竖线按钮（如办理入口）是交互元素，整段剔除，不进 description/知识库摘要。
     .replace(/\|\s*\[([^\]]+)\]\([^)]*\)\s*\|/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -93,6 +94,8 @@ export function heroCardContent(body) {
   for (let i = h1Index + 1; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^\s*#{1,6}\s+/.test(line) || /^\s*\{%/.test(line)) break;
+    // 分割线以下的正文不在首卡背景上层，也不进入 description/知识库摘要。
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) break;
     introLines.push(line);
   }
   return { heading, intro: plainText(introLines.join('\n')) };
@@ -187,11 +190,19 @@ export function contentCollections(collection = '') {
   ));
 }
 
+// 列表卡需要沿用正文 H1 的背景图；route.title 已清洗为纯文字，这里补回图片标记。
+export function cardTitleWithHeroImage(route) {
+  const src = route.hero?.background?.src;
+  if (!src) return route.title;
+  const alt = route.hero.background.alt || '';
+  return `${route.title} ![${alt}](${src})`;
+}
+
 export function listItemsForRoute(route) {
   if (route.url === '/') {
     return contentCollections().map((collection) => ({
       kind: 'collection',
-      title: collection.title,
+      title: cardTitleWithHeroImage(collection),
       summary: collection.summary || '暂无摘要',
       href: collection.url,
     }));
@@ -199,7 +210,7 @@ export function listItemsForRoute(route) {
 
   return contentEntries(route.collection).map((entry) => ({
     kind: 'article',
-    title: entry.title,
+    title: cardTitleWithHeroImage(entry),
     summary: entry.summary || '暂无摘要',
     footPrimary: String(entry.meta.published_at ?? ''),
     footSecondary: '',

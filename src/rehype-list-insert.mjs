@@ -3,9 +3,16 @@
 // 零客户端脚本、零网络、零真源写入；所有数据来自现有 content 目录派生接口。
 import fs from 'node:fs';
 import path from 'node:path';
-import { CONTENT_DIR, PROJECT_ROOT, contentEntries, contentCollections, getContentRoutes } from './content-routes.mjs';
+import { CONTENT_DIR, PROJECT_ROOT, cardTitleWithHeroImage, contentEntries, contentCollections, getContentRoutes } from './content-routes.mjs';
 import { contentCardClasses, toContentCard } from './content-card.mjs';
-import { cardMarkupNodes, cardMediaNode, isMediaTitle, parseCardTitle } from './card-markup.mjs';
+import {
+  cardMarkupNodes,
+  cardMediaNode,
+  hasTitleBackground,
+  isMediaTitle,
+  parseCardTitle,
+  withTitleBackground,
+} from './card-markup.mjs';
 
 export const LIST_NAMES = Object.freeze(['entries', 'collections']);
 
@@ -103,10 +110,16 @@ export function parseListDirective(raw, context = {}) {
 
 export function renderCard(card) {
   const parsed = parseCardTitle(card.title);
-  const media = isMediaTitle(parsed);
-  const href = parsed.kind === 'linkedImage' ? parsed.href : card.href;
+  const hasText = parsed.hasText ?? Boolean(parsed.label);
+  const hasSummary = Boolean(String(card.summary ?? '').trim());
+  const useBackground = hasTitleBackground(parsed) && (hasText || hasSummary);
+  const media = !useBackground && (isMediaTitle(parsed) || hasTitleBackground(parsed));
+  const imageOnly = media && !hasSummary;
+  const href = (useBackground && parsed.href) || (parsed.kind === 'linkedImage' ? parsed.href : card.href);
   const classes = (card.className || contentCardClasses({ kind: card.kind })).split(/\s+/).filter(Boolean);
+  if (useBackground) classes.push('content-card--background');
   if (media) classes.push(href ? 'content-card--linked-image' : 'content-card--image');
+  if (imageOnly) classes.push('content-card--image-only');
   const Tag = href ? 'a' : 'article';
   // 与 ContentCard.astro 的属性顺序保持一致，避免静态门禁因序列化顺序回归。
   const props = {};
@@ -116,16 +129,29 @@ export function renderCard(card) {
     props.role = 'button';
     props.tabIndex = 0;
   }
-  props.ariaLabel = card.ariaLabel || parsed.label || undefined;
+  props.ariaLabel = card.ariaLabel || parsed.label || parsed.alt || undefined;
 
-  const headChildren = media
-    ? [cardMediaNode(parsed)]
-    : [element('h3', {}, cardMarkupNodes(parsed.label))];
+  const summaryNode = card.summary
+    ? element('p', { className: ['card-note'] }, cardMarkupNodes(card.summary))
+    : null;
+  const headChildren = useBackground
+    ? [
+      ...(hasText
+        ? [element('h3', {}, cardMarkupNodes(parsed.label))]
+        : [element('span', { className: ['visually-hidden'] }, [textNode(parsed.alt || '背景图片')])]),
+      ...(summaryNode ? [summaryNode] : []),
+    ]
+    : (media
+      ? [cardMediaNode(parsed)]
+      : [element('h3', {}, cardMarkupNodes(parsed.label))]);
   if (card.badge) headChildren.push(element('span', { className: ['badge'] }, [textNode(card.badge)]));
+  const headProps = useBackground
+    ? withTitleBackground({ className: ['card-head', 'card-head--title-bg'] }, parsed)
+    : { className: ['card-head'] };
 
   return element(Tag, props, [
-    element('div', { className: ['card-head'] }, headChildren),
-    ...(card.summary ? [element('p', { className: ['card-note'] }, cardMarkupNodes(card.summary)) ] : []),
+    element('div', headProps, headChildren),
+    ...(!useBackground && summaryNode ? [summaryNode] : []),
   ]);
 }
 
@@ -142,7 +168,7 @@ function entriesNodes({ collection, limit }) {
   const items = withLimit(
     contentEntries(collection)
       .map((entry) => toContentCard({
-        title: entry.title,
+        title: cardTitleWithHeroImage(entry),
         summary: entry.summary || '暂无摘要',
         footPrimary: String(entry.meta.published_at ?? ''),
         footSecondary: '',
@@ -159,7 +185,7 @@ function collectionsNodes({ limit }) {
   const items = withLimit(
     contentCollections()
       .map((route) => toContentCard({
-        title: route.title,
+        title: cardTitleWithHeroImage(route),
         summary: route.summary || '暂无摘要',
         footPrimary: route.url,
         footSecondary: '',

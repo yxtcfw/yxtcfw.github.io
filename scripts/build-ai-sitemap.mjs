@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getContentRoutes, parseContentFrontMatter } from '../src/content-routes.mjs';
+import { parseCardTitle } from '../src/card-markup.mjs';
 import {
   SITE_NAME,
   SITE_DESCRIPTION,
@@ -58,10 +59,35 @@ function stripLeadingH1(body) {
   return String(body ?? '').replace(/^\s*#\s+.+?\s*\n+/, '').trim();
 }
 
+// 裸图语法 `!(url)` 是站内的标题背景写法，不属于通用 Markdown；
+// 喂给 AI 知识库前统一还原成标准图片语法，避免标题文字里混入 URL 标记。
+function normalizeTitleImages(body) {
+  return String(body ?? '')
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = line.match(/^(\s*)(#{1,6})\s+(.+?)\s*$/);
+      if (!match) return line;
+      const parsed = parseCardTitle(match[3]);
+      if (!parsed.background) return line;
+      const image = `![${parsed.alt || ''}](${parsed.background.src})`;
+      let title = image;
+      if (parsed.kind === 'linkedImage' && parsed.href) {
+        title = `[${image}](${parsed.href})`;
+      } else if (parsed.label) {
+        const text = parsed.kind === 'link' && parsed.href
+          ? `[${parsed.label}](${parsed.href})`
+          : parsed.label;
+        title = `${text} ${image}`;
+      }
+      return `${match[1]}${match[2]} ${title}`.trimEnd();
+    })
+    .join('\n');
+}
+
 function readRoute(route) {
   const raw = fs.readFileSync(route.file, 'utf8');
   const { meta, body } = parseContentFrontMatter(raw);
-  return { meta, rawBody: body, body: stripMacros(body) };
+  return { meta, rawBody: body, body: stripMacros(normalizeTitleImages(body)) };
 }
 
 function routePublishedAt(route, meta) {

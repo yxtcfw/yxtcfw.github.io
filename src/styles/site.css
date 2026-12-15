@@ -156,6 +156,8 @@ main [id] { scroll-margin-top: 76px; }
 .portal-hero { margin-bottom: 18px; }
 
 .card {
+  --card-pad-y: 14px;
+  --card-pad-x: 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -163,7 +165,7 @@ main [id] { scroll-margin-top: 76px; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 14px 16px;
+  padding: var(--card-pad-y) var(--card-pad-x);
   color: var(--ink);
   transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -199,12 +201,17 @@ main [id] { scroll-margin-top: 76px; }
 .content-card--article a[target="_blank"]::after {
   content: " ↗";
 }
-/* 整卡超链接用蓝色边框标识，覆盖 overlay 卡、链接标题卡与可点击图片卡。 */
-a.content-card--article,
-a.content-card--linked-image,
-.article-section-card--linked,
-.article-subcard--linked {
-  border-color: var(--accent);
+/* 图片区域上的链接不追加箭头文字，避免链接文字浮在图片上层；overlay 纯覆盖层也不显示文字。 */
+.article-hero-card__title-bg a::after,
+.doc-hero__title-bg a::after,
+.article-section-card__title-bg a::after,
+.article-subcard__title-bg a::after,
+.content-card__title-bg a::after,
+.card-head--title-bg a::after,
+.article-section-card--image .card-media a::after,
+.article-subcard--image .card-media a::after,
+.article-card__overlay::after {
+  content: none;
 }
 .card-foot {
   display: flex;
@@ -462,11 +469,13 @@ article > h2 { margin-top: 28px; }
 
 .article-hero-card,
 .doc-hero {
+  --card-pad-y: 20px;
+  --card-pad-x: 22px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 20px 22px;
+  padding: var(--card-pad-y) var(--card-pad-x);
   margin: 0 0 14px;
 }
 .article-hero-card h1,
@@ -485,6 +494,78 @@ article > h2 { margin-top: 28px; }
 .doc-hero--media { padding: 12px; }
 .article-hero-card__media,
 .doc-hero__media { display: block; width: 100%; height: auto; max-height: 260px; object-fit: cover; border-radius: 10px; }
+
+/* 标题图片背景：只给标题所在的卡片区域铺图，分割线以下仍是普通卡面。 */
+.article-hero-card__title-bg,
+.doc-hero__title-bg,
+.article-section-card__title-bg,
+.article-subcard__title-bg,
+.content-card__title-bg,
+.card-head--title-bg {
+  position: relative;
+  isolation: isolate;
+  margin: calc(var(--card-pad-y) * -1) calc(var(--card-pad-x) * -1) 10px;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  background-image: var(--hero-image-url);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  border-radius: calc(var(--radius) - 1px);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 1px 10px rgba(0, 0, 0, 0.4);
+  overflow-wrap: anywhere;
+}
+/* 文字节点显式抬升到背景上层，避免后续通用卡样式改变层叠上下文。 */
+.article-hero-card__title-bg > *,
+.doc-hero__title-bg > *,
+.article-section-card__title-bg > *,
+.article-subcard__title-bg > *,
+.content-card__title-bg > *,
+.card-head--title-bg > * {
+  position: relative;
+  z-index: 1;
+}
+.article-hero-card__title-bg a,
+.doc-hero__title-bg a,
+.article-section-card__title-bg a,
+.article-subcard__title-bg a,
+.content-card__title-bg a,
+.card-head--title-bg a {
+  color: inherit;
+}
+.article-hero-card__title-bg,
+.doc-hero__title-bg {
+  min-height: 132px;
+}
+.article-section-card__title-bg {
+  min-height: 96px;
+}
+.article-subcard__title-bg,
+.content-card__title-bg,
+.card-head--title-bg {
+  min-height: 84px;
+}
+/* 无分割线时背景区域是卡片最后一块内容（前面可能只有 overlay 链接），负边距延伸到底边。 */
+.article-hero-card__title-bg:last-child,
+.doc-hero__title-bg:last-child,
+.article-section-card__title-bg:last-child,
+.article-subcard__title-bg:last-child,
+.content-card__title-bg:last-child,
+.card-head--title-bg:last-child {
+  margin-bottom: calc(var(--card-pad-y) * -1);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .article-toc,
 .doc-toc {
   display: flex;
@@ -513,11 +594,14 @@ article > h2 { margin-top: 28px; }
 .doc-toc a:hover { border-color: var(--accent); color: var(--accent); }
 .article-section-card,
 .doc-section {
+  --card-pad-y: 18px;
+  --card-pad-x: 20px;
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 18px 20px;
+  padding: var(--card-pad-y) var(--card-pad-x);
   margin: 0 0 16px;
 }
 .article-section-card h2,
@@ -568,9 +652,11 @@ article > h2 { margin-top: 28px; }
   display: contents;
 }
 .article-subcard {
+  --card-pad-y: 14px;
+  --card-pad-x: 16px;
   position: relative;
   margin: 0;
-  padding: 14px 16px;
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -581,8 +667,37 @@ article > h2 { margin-top: 28px; }
 .article-subcard h3 { margin: 0 0 8px; font-size: 15px; }
 .article-subcard p,
 .article-subcard li { margin: 0 0 8px; font-size: 13px; }
+/* 图片标题卡：图片贴齐卡片内边缘；纯图片卡取消内边距，彻底消除底部留白。 */
 .article-section-card--image .card-media,
-.article-subcard--image .card-media { margin: 0 0 8px; }
+.article-subcard--image .card-media,
+.content-card--image .card-media,
+.content-card--linked-image .card-media {
+  margin: calc(var(--card-pad-y) * -1) calc(var(--card-pad-x) * -1) 8px;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  overflow: hidden;
+}
+.article-section-card--image .card-media img,
+.article-subcard--image .card-media img,
+.content-card--image .card-media img,
+.content-card--linked-image .card-media img { max-height: none; }
+.article-section-card--image-only,
+.article-subcard--image-only,
+.content-card--image-only {
+  padding: 0;
+  align-self: start;
+}
+.article-section-card--image-only .card-media,
+.article-subcard--image-only .card-media,
+.content-card--image-only .card-media {
+  margin: 0;
+  border-radius: calc(var(--radius) - 1px);
+}
+.article-section-card--image-only .card-media img,
+.article-subcard--image-only .card-media img,
+.content-card--image-only .card-media img {
+  height: 100%;
+  object-fit: cover;
+}
 .article-card__overlay {
   position: absolute;
   inset: 0;
@@ -594,15 +709,49 @@ article > h2 { margin-top: 28px; }
 .article-subcard--linked a:not(.article-card__overlay),
 .article-section-card--linked table,
 .article-subcard--linked table { position: relative; z-index: 2; }
+/* 整卡链接统一用蓝色边框标识；放在基础卡规则之后，避免被 --line 覆盖。 */
+a.content-card--article,
+a.content-card--linked,
+a.content-card--linked-image,
+.article-hero-card.article-hero-card--linked,
+.doc-hero.doc-hero--linked,
+.article-section-card.article-section-card--linked,
+.article-subcard.article-subcard--linked {
+  border-color: var(--accent);
+}
 
 @media (max-width: 640px) {
   .article-hero-card,
-  .doc-hero { padding: 16px; }
+  .doc-hero {
+    --card-pad-y: 16px;
+    --card-pad-x: 16px;
+  }
   .article-section-card,
-  .doc-section { padding: 14px; }
+  .doc-section {
+    --card-pad-y: 14px;
+    --card-pad-x: 14px;
+  }
+  .article-subcard,
+  .content-card,
+  .card {
+    --card-pad-y: 14px;
+    --card-pad-x: 14px;
+  }
+  .article-hero-card,
+  .doc-hero,
+  .article-section-card,
+  .doc-section,
+  .article-subcard,
+  .content-card,
+  .card {
+    padding: var(--card-pad-y) var(--card-pad-x);
+  }
+  .image-only,
+  .article-section-card--image-only,
+  .article-subcard--image-only,
+  .content-card--image-only { padding: 0; }
   .article-section-card--table,
   .doc-section--table { padding: 10px 12px; }
-  .article-subcard { padding: 14px; }
   .article-subcard--table { padding: 10px 12px; }
   .article-card-grid { grid-template-columns: minmax(0, 1fr); }
   .article-next-grid,
