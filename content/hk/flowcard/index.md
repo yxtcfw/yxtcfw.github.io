@@ -41,7 +41,7 @@ tags:
 
 ## 四个维度看平台能力
 
-### [172号卡分销系统](https://haoka.lot-ml.com/plugregper.html?agentid=1541491)
+### [172号卡](https://haoka.lot-ml.com/plugregper.html?agentid=1541491)
 
 |![172号卡分销系统](https://ka172.cn/images/172%E5%8F%B7%E5%8D%A1%E5%88%86%E9%94%80%E7%B3%BB%E7%BB%9F.webp)|
 

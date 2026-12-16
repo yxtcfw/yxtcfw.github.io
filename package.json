@@ -2,7 +2,17 @@
   "name": "kb-project-site",
   "version": "0.1.0",
   "private": true,
+  "description": "当前定位：**干净的 Astro 站点构建器**。项目构建为一个统一站点；`content/` 是唯一内容真源。所有带 `site.config.json` 的站点都会被发现并纳入发布矩阵：根站 `content/site.config.json` 与每个 `content/<id>/site.config.json`。构建阶段只做 Markdown 渲染与非 md 静态资源复制；发布阶段根站直接发布 `dist/`，子站按文件夹原地分发后发布。",
+  "homepage": "https://github.com/yxtcfw/yxtcfw.github.io#readme",
+  "bugs": {
+    "url": "https://github.com/yxtcfw/yxtcfw.github.io/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yxtcfw/yxtcfw.github.io.git"
+  },
   "type": "module",
+  "main": "index.js",
   "scripts": {
     "dev": "node scripts/dev-site.mjs",
     "build": "node scripts/build-all.mjs",

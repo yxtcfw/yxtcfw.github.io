@@ -1,7 +1,7 @@
 {
   "id": "root",
   "name": "宇轩同创",
-  "description": "号卡同创助手 · 流量卡办理、套餐测评与推广教程的统一内容站点",
+  "description": "",
   "url": "https://hk.yxtcfw.cn",
   "base": "/",
   "repo": "yxtcfw/yxtcfw.github.io",
@@ -10,10 +10,10 @@
   "lang": "zh-CN",
   "brand": { "label": "宇轩同创", "href": "/" },
   "menu": [
-    { "label": "文章", "href": "/hk/districe/", "enabled": true }
+    { "label": "", "href": "/hk/districe/", "enabled": true }
   ],
   "footer": {
-    "text": "资费、地区与办理条件以官方实时审核为准",
+    "text": "",
     "links": []
   },
   "seo": { "sitemap": true }
