@@ -1,6 +1,7 @@
 // 站点发现器：扫描所有带 site.config.json 的站点，生成发布矩阵。
 // 包括根站 content/site.config.json 与每个 content/<id>/site.config.json；
-// 项目仍只构建一次统一站点，根站直接发布 dist/，子站原地分发 dist/<id>/。
+// 项目仍只构建一次统一站点，所有静态产物统一发布到各自仓库的 gh-pages 分支；
+// 根站发布 dist/，子站原地分发后发布 dist/<id>/。
 // 目标仓库与分支来自各站点配置，脚本与 workflow 零硬编码仓库名。
 // 用法：node scripts/discover-sites.mjs [--github-output <path>]
 //   stdout 始终输出 JSON 数组；带 --github-output 时额外写入 matrix=<json>。
@@ -74,7 +75,7 @@ function readConfig(file, dirName, { isRoot = false } = {}) {
     configFile: path.relative(PROJECT_ROOT, file).split(path.sep).join('/'),
     outDir: isRoot ? 'dist' : `dist/${id}`,
     distribute: !isRoot,
-    publishMode: isRoot ? 'history' : 'branch',
+    publishMode: 'branch',
     ...(previewPort ? { previewPort } : {}),
   };
 }

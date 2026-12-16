@@ -1,5 +1,7 @@
 # 内容目录
 
+源码真源为 `yxtcfw/yxtcfw.github.io@main`，所有静态产物统一发布到各自配置仓库的 `gh-pages` 分支。
+
 本项目构建为**一个统一站点**。`content/` 是唯一内容根。所有带 `site.config.json` 的站点都会被发现：根站 `content/site.config.json` 与各一级文件夹 `content/<id>/site.config.json`。发现后仍只做一次统一构建，不是每个配置单独构建。
 
 ## 路由规则

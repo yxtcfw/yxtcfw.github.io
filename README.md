@@ -4,6 +4,8 @@
 
 项目不保留数据层、插件层、采集逻辑、检索索引或其他内容生产功能。
 
+源码真源为 `yxtcfw/yxtcfw.github.io@main`。所有静态产物统一发布到各自配置仓库的 `gh-pages` 分支：根站发布 `yxtcfw/yxtcfw.github.io@gh-pages`，子站按配置发布到对应仓库的 `gh-pages`。源码分支 `main` 与产物分支 `gh-pages` 分离。
+
 ## 目录与真源
 
 - `content/index.md`：根站首页，构建为 `dist/index.html`。
@@ -41,7 +43,7 @@ bash scripts/publish-site.sh hk yxtcfw/hk gh-pages
 - `scripts/build-all.mjs`：执行一次 Astro 构建，再复制 `content/` 下的非 md 静态资源。
 - `scripts/distribute-site.mjs <id>`：只对 `distribute=true` 的子站使用。**原地**改造 `dist/<id>/`：注入共享静态资源（`_astro/` 与根文件），把 `/<id>/` 前缀重写为仓库根路径，生成该分发单元的 sitemap / robots，并校验无 H5 入索引。不产生 `publish/` 中间目录；重新 `npm run build` 即恢复统一站点。
 - `scripts/publish-site.sh <id> <owner/repo> <branch>`：把原地分发后的子站 `dist/<id>/` 以覆盖式发布到目标仓库分支。Token 来自 `GIT_REMOTE_TOKEN` / `SITE_PAT`，无 Token 时使用本地 SSH。
-- `.github/workflows/publish-sites.yml`：push main 后发现所有站点 → 构建一次 → 根站以保留历史方式发布 `dist/`，子站矩阵分发并覆盖发布。
+- `.github/workflows/publish-sites.yml`：push main 后发现所有站点 → 构建一次 → 根站用同仓 `GITHUB_TOKEN` 覆盖发布 `dist/` 到 `gh-pages`，子站矩阵原地分发后用 `SITE_PAT` 覆盖发布 `dist/<id>/` 到 `gh-pages`。
 - `.github/workflows/validate.yml`：PR / push 时构建一次；根站校验统一产物与 `CNAME`，子站校验原地分发产物；不推送。
 
 构建不联网、不生成内容真源、不回写 `content/`。
@@ -74,6 +76,6 @@ Markdown 中的列表插槽在构建期替换为静态卡片，零客户端脚�
 ## 边界
 
 - `dist/` 是唯一派生目录；`content/` 是唯一真源。子站在 `dist/<id>/` 原地改造，无 `publish/` 中间目录；根站直接使用 `dist/`。
-- 未经批准不 commit / push；本地手动 push 使用 SSH，不重试旧 HTTPS 凭据；GitHub 发布使用 `secrets.SITE_PAT`。
+- 未经批准不 commit / push；本地手动 push 使用 SSH，不重试旧 HTTPS 凭据；根站 GitHub 发布使用同仓 `GITHUB_TOKEN`，跨仓子站发布使用 `secrets.SITE_PAT`。
 - `flowcard-site/`、`autoskill/`、`knowledge-skill/` 若存在 `SEALED.md`，禁止施工、提交或清理。
 - 172 号卡前端 API 页依赖 `/api/flowcard/list`、`/api/flowcard/detail`；后端反向代理尚未部署。

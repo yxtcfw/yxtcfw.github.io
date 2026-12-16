@@ -5,7 +5,7 @@
   "url": "https://hk.yxtcfw.cn",
   "base": "/",
   "repo": "yxtcfw/yxtcfw.github.io",
-  "branch": "master",
+  "branch": "gh-pages",
   "cname": "yxtcfw.cn",
   "lang": "zh-CN",
   "brand": { "label": "宇轩同创", "href": "/" },

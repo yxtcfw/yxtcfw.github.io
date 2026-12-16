@@ -2,8 +2,8 @@ name: Publish configured sites
 
 # 发现所有带 site.config.json 的站点：根站 content/site.config.json 与 content/<id>/site.config.json。
 # 项目仍只构建一次统一站点：content/ -> dist/。
-# 根站直接发布 dist/ 到其配置的仓库分支，并保留远端历史（快进提交，不强推）；
-# 子站先把 dist/<id>/ 原地分发为仓库根路径，再以覆盖式发布到各自配置的仓库分支。
+# 所有静态产物统一发布到各自仓库的 gh-pages 分支。
+# 根站使用源码仓库内置 GITHUB_TOKEN 发布 dist/；子站原地分发后用 secrets.SITE_PAT 覆盖发布。
 # 目标仓库与分支来自配置，本 workflow 零硬编码仓库名。
 on:
   push:
@@ -115,10 +115,12 @@ jobs:
   publish-root:
     needs: [discover, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       ROOT_REPO: ${{ fromJSON(needs.discover.outputs.rootSite).repo }}
       ROOT_BRANCH: ${{ fromJSON(needs.discover.outputs.rootSite).branch }}
-      GIT_REMOTE_TOKEN: ${{ secrets.SITE_PAT }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Download unified dist
         uses: actions/download-artifact@v4
@@ -129,27 +131,34 @@ jobs:
       - name: Extract unified dist
         run: mkdir -p dist && tar -xzf artifact/site-dist.tar.gz -C dist
 
-      - name: Publish root -> ${{ env.ROOT_REPO }}@${{ env.ROOT_BRANCH }} (history-preserving)
+      - name: Publish root -> ${{ env.ROOT_REPO }}@${{ env.ROOT_BRANCH }} (static branch)
         run: |
           set -euo pipefail
-          if [ -z "$GIT_REMOTE_TOKEN" ]; then
-            echo "缺少 secrets.SITE_PAT（需对根站仓库 Contents: write）" >&2
+          if [ "$ROOT_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "根站必须由源码仓库自身发布：$ROOT_REPO != $GITHUB_REPOSITORY" >&2
+            exit 1
+          fi
+          if [ "$ROOT_BRANCH" != "gh-pages" ]; then
+            echo "根站静态产物分支必须为 gh-pages，实际为 $ROOT_BRANCH" >&2
+            exit 1
+          fi
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "缺少同仓 GITHUB_TOKEN" >&2
             exit 1
           fi
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
-          git clone --quiet --branch "$ROOT_BRANCH" --single-branch \
-            "https://x-access-token:${GIT_REMOTE_TOKEN}@github.com/${ROOT_REPO}.git" "$TMP_DIR/repo"
+          git init -q "$TMP_DIR/repo"
           cd "$TMP_DIR/repo"
+          git checkout -q -b "$ROOT_BRANCH"
           git config user.name "site-publisher"
           git config user.email "site-publisher@users.noreply.github.com"
-          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -R "$GITHUB_WORKSPACE/dist"/. "$TMP_DIR/repo"/
+          cp -R "$GITHUB_WORKSPACE/dist"/. .
           git add -A
           if git diff --cached --quiet; then
             echo "[publish-root] 无变更，跳过"
             exit 0
           fi
           git commit -q -m "deploy: root site build $(date -u +%Y%m%dT%H%M%SZ)"
-          git push origin "HEAD:refs/heads/$ROOT_BRANCH"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${ROOT_REPO}.git" "HEAD:refs/heads/${ROOT_BRANCH}"
           echo "[publish-root] $ROOT_REPO@$ROOT_BRANCH done"
