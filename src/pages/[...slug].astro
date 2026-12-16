@@ -3,7 +3,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentRoute from '../components/ContentRoute.astro';
 import { getContentRoutes } from '../content-routes.mjs';
-import { SITE_NAME } from '../site.config.mjs';
+import { getSiteConfigForPath } from '../site.config.mjs';
 
 export function getStaticPaths() {
   return getContentRoutes()
@@ -14,13 +14,17 @@ export function getStaticPaths() {
     }));
 }
 
-const contentModules = import.meta.glob('../../content/**/*.md', { eager: true });
+const contentModules = import.meta.glob(
+  ['../../content/**/*.md', '!../../content/**/README.md', '!../../content/**/readme.md'],
+  { eager: true },
+);
 const { route } = Astro.props;
-const key = Object.keys(contentModules).find((candidate) => candidate.endsWith(`/${route.relativePath}`));
-if (!key) throw new Error(`缺少内容 MD：${route.relativePath}`);
+const site = getSiteConfigForPath(Astro.url.pathname);
+const key = Object.keys(contentModules).find((candidate) => candidate.endsWith(`/content/${route.contentRel}.md`));
+if (!key) throw new Error(`缺少内容 MD：${route.contentRel}.md`);
 const Content = contentModules[key].Content ?? null;
 ---
 
-<BaseLayout title={`${route.title} · ${SITE_NAME}`} description={route.summary}>
+<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary}>
   <ContentRoute route={route} Content={Content} />
 </BaseLayout>

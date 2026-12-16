@@ -1,0 +1,22 @@
+{
+  "id": "hk",
+  "name": "号卡同创助手",
+  "description": "号卡同创助手 · 办理入口、套餐测评与推广教程",
+  "url": "https://hk.yxtcfw.cn",
+  "base": "/",
+  "lang": "zh-CN",
+  "repo": "yxtcfw/hk",
+  "branch": "gh-pages",
+  "previewPort": 4332,
+  "cname": "hk.yxtcfw.cn",
+  "brand": { "label": "号卡同创助手", "href": "/hk/" },
+  "menu": [
+    { "label": "文章", "href": "/hk/districe/", "enabled": true }
+  ],
+  "footer": {
+    "text": "资费、地区与办理条件以官方实时审核为准",
+    "links": []
+  },
+  "h5": ["flowcard", "haoka87", "haomifi", "kakatx", "lm3", "xv1"],
+  "seo": { "sitemap": true }
+}

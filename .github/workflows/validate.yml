@@ -1,7 +1,9 @@
 name: kb-project validate
 
-# 模板：本仓尚未 git init，未启用；后续启用时直接可用。
-# 不联网取数、不 commit、不 push；只做本地校验。
+# 不联网取数、不 commit、不 push。
+# 发现所有带 site.config.json 的站点，统一构建一次；
+# 子站校验原地分发产物，根站校验统一站点产物与域名配置。
+# 任一环节失败都在 PR / push 阶段暴露。
 on:
   push:
   pull_request:
@@ -13,18 +15,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-
-      - name: Data build verification
-        run: python plugins/kb-data/python/verify.py --root .
+          node-version: "22"
+          cache: npm
 
       - name: Restore apple-touch-icon
         run: base64 -d public/apple-touch-icon.png.b64 > public/apple-touch-icon.png
 
-      - name: Site build
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build unified site once
+        run: npm run build
+
+      - name: Validate configured sites
         run: |
-          npm ci
-          npm run build
+          node -e '
+          const fs = require("fs");
+          const { execFileSync } = require("node:child_process");
+          const output = execFileSync(process.execPath, ["scripts/discover-sites.mjs"], { encoding: "utf8" });
+          const sites = JSON.parse(output);
+          let distributed = 0;
+          let roots = 0;
+          for (const site of sites) {
+            if (site.distribute) {
+              execFileSync(process.execPath, ["scripts/distribute-site.mjs", site.id], { stdio: "inherit" });
+              distributed += 1;
+              continue;
+            }
+            const required = ["index.html", "sitemap.xml", "robots.txt", "CNAME", ".nojekyll"];
+            for (const rel of required) {
+              const file = `dist/${rel}`;
+              if (!fs.existsSync(file)) throw new Error(`根站产物缺失：${file}`);
+            }
+            const cname = fs.readFileSync("dist/CNAME", "utf8").trim();
+            if (cname !== String(site.cname || "").trim()) {
+              throw new Error(`根站 CNAME 不一致：期望 ${site.cname || "(空)"}，实际 ${cname || "(空)"}`);
+            }
+            roots += 1;
+          }
+          console.log(`validated ${sites.length} site(s): ${roots} root, ${distributed} distributed`);
+          '

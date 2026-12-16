@@ -1,38 +1,17 @@
 ---
 // content 目录统一页面呈现：列表页与条目页共用 Markdown 构建期文章化渲染。
-// 列表内容由 Markdown 中的 {% list ... /%} 占位符驱动，页面不再自动追加动态卡片。
-// 链接三态、空状态、h4 降级仍留待后续渲染规则批次。
+// 列表内容由 Markdown 中的 {% lists /%} / {% pages /%} 占位符驱动，页面不自动追加卡片。
+// 正文没有 H1 时不构建首卡；页面标题与摘要仍由 frontmatter 提供。
 import Breadcrumbs from './Breadcrumbs.astro';
-import { listItemsForRoute } from '../content-routes.mjs';
-import { getEntries } from '../data.mjs';
 
 const { route, Content = null } = Astro.props;
-const isRoot = route.url === '/';
 const isList = route.kind === 'list';
-const listCount = isList ? listItemsForRoute(route).length : 0;
 const parentHref = route.collection ? `/${route.collection}/` : '/';
-const metaText = isRoot
-  ? `条目 ${getEntries().length} 条 · 数据层可从单一源重建`
-  : isList
-    ? `共 ${listCount} 篇`
-    : [route.meta.published_at, route.meta.words ? `${route.meta.words} 字` : '', ...(route.meta.tags ?? [])]
-      .filter(Boolean)
-      .join(' · ');
-
-// 正文 H1 的首卡由 rehype 连同 H1 后内容一起生成；这里只保留无 H1 时的 frontmatter 首卡。
-const hasBodyHero = Boolean(route.hero);
 ---
 
 {isList ? (
   <>
     <Breadcrumbs items={route.breadcrumbItems} />
-    {!hasBodyHero ? (
-      <section class:list={['doc-hero', isRoot && 'portal-hero']}>
-        <h1>{route.title}</h1>
-        <p class="doc-hero__summary">{route.summary}</p>
-        <p class="meta doc-meta">{metaText}</p>
-      </section>
-    ) : null}
 
     {Content ? (
       <div class="article-prose list-prose">
@@ -43,13 +22,6 @@ const hasBodyHero = Boolean(route.hero);
 ) : (
   <article class="article-prose">
     <Breadcrumbs items={route.breadcrumbItems} />
-    {!hasBodyHero ? (
-      <section class="article-hero-card" aria-labelledby="article-title">
-        <h1 id="article-title">{route.title}</h1>
-        <p class="article-hero-card__summary">{route.summary}</p>
-        <p class="article-meta">{metaText}</p>
-      </section>
-    ) : null}
 
     {Content ? <Content /> : null}
 

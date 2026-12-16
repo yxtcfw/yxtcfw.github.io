@@ -1,18 +1,26 @@
-// 站点配置真源：域名与基础元信息，构建期读取；零网络、零客户端依赖。
+// 站点配置门面：默认导出来自 content/site.config.json；页面按路由读取分发单元配置。
+// 零网络、零客户端依赖；构建期解析。
 //
 // 域名语义：PLACEHOLDER_SITE_URL 是"未配置"哨兵值，永远不该等于真实域名。
-// - SITE_URL 保持占位哨兵时：canonical / og:url 不输出（避免权重指向占位域名），
-//   sitemap.xml / robots.txt 仍生成但带醒目提示。
-// - SITE_URL 填入真实域名（含 https://、末尾无斜杠）后：canonical / og:url /
-//   sitemap / robots 全部自动联动生效。
-// ⚠️ 不要把真实域名写进 PLACEHOLDER_SITE_URL，否则会被判为"未配置"。
+// - 域名未配置时：canonical / og:url 不输出，避免权重指向占位域名。
+// - 域名已配置时：canonical / og:url / sitemap / robots 自动联动生效。
+import {
+  DEFAULT_SITE,
+  ROOT_SITE_ID,
+  getSiteConfigForPath,
+  getSiteIdForPath,
+  loadSiteConfig,
+} from './site-loader.mjs';
+
+export { getSiteConfigForPath, getSiteIdForPath, loadSiteConfig, ROOT_SITE_ID };
 
 const PLACEHOLDER_SITE_URL = 'https://example.com';
 
-export const SITE_URL = 'https://hk.yxtcfw.cn';
-export const SITE_NAME = '号卡同创助手';
-export const SITE_DESCRIPTION = '号卡同创助手 · 一份数据，四处消费';
-export const SITE_LANG = 'zh-CN';
+export const SITE_ID = DEFAULT_SITE.id;
+export const SITE_URL = DEFAULT_SITE.url || PLACEHOLDER_SITE_URL;
+export const SITE_NAME = DEFAULT_SITE.name;
+export const SITE_DESCRIPTION = DEFAULT_SITE.description;
+export const SITE_LANG = DEFAULT_SITE.lang;
 export const SITE_LOCALE = 'zh_CN';
 
 export function isValidSiteUrl(value) {
@@ -29,31 +37,50 @@ export function isSiteUrlConfigured(value = SITE_URL) {
   return Boolean(text) && text !== PLACEHOLDER_SITE_URL && isValidSiteUrl(text);
 }
 
-// 环境变量优先，构建期 astro.config 与 sitemap/robots 端点共用，避免域名分裂。
-export function resolveSiteUrl(env = process.env) {
+// 环境变量优先；第二参数允许按当前路由使用分发单元自己的域名。
+export function resolveSiteUrl(env = process.env, site = DEFAULT_SITE) {
   const fromEnv = String(env?.SITE_URL ?? '').trim();
-  return fromEnv || SITE_URL;
+  if (fromEnv) return fromEnv;
+  return String(site?.url ?? '').trim() || PLACEHOLDER_SITE_URL;
 }
 
-// 返回可用于绝对 URL 拼接的 origin（末尾无斜杠）。占位期间返回占位值，保证产物结构完整。
+// 返回可用于绝对 URL 拼接的 origin（末尾无斜杠）。
 export function siteOrigin(value = SITE_URL) {
   if (!isSiteUrlConfigured(value)) return PLACEHOLDER_SITE_URL;
   return String(value).trim().replace(/\/+$/, '');
 }
 
-// ---- header 菜单配置 ----
+// ---- header / footer 配置 ----
 
-// 左上角站点标识：文字与跳转地址。
-export const SITE_BRAND = Object.freeze({ label: '号卡同创助手', href: '/' });
+export function siteBrand(site = DEFAULT_SITE) {
+  return Object.freeze({ ...site.brand });
+}
 
-// 主导航菜单项，按数组顺序渲染。
-// - label:   显示文字
-// - href:    站内路径（/ 开头）或站外绝对 URL（http(s)）
-// - enabled: false 时不渲染，便于临时下架
-// - external: true 强制按外链处理；http(s) 的 href 也会自动识别为外链
-export const NAV_ITEMS = Object.freeze([
-  { label: '文章', href: '/districe/', enabled: true },
-]);
+export function siteNavItems(site = DEFAULT_SITE) {
+  return Object.freeze((site.menu ?? []).map((item) => ({
+    label: String(item.label ?? ''),
+    href: String(item.href ?? '/'),
+    enabled: item.enabled !== false,
+    external: item.external === true,
+  })));
+}
+
+export function siteFooter(site = DEFAULT_SITE) {
+  const footer = site.footer ?? {};
+  return {
+    text: String(footer.text ?? ''),
+    links: (footer.links ?? []).map((item) => ({
+      label: String(item.label ?? ''),
+      href: String(item.href ?? ''),
+      enabled: item.enabled !== false,
+      external: item.external === true,
+    })).filter((item) => item.label || item.href),
+  };
+}
+
+export const SITE_BRAND = siteBrand();
+export const NAV_ITEMS = siteNavItems();
+export const SITE_FOOTER = siteFooter();
 
 // 站外地址判定：http(s) 绝对 URL 或显式的 external 标记。
 export function isExternalNavItem(item) {
@@ -63,9 +90,6 @@ export function isExternalNavItem(item) {
 }
 
 // 当前页高亮：前缀匹配。
-// - 首页 href='/' 只精确匹配 '/'，避免所有页面都高亮首页。
-// - 其他站内项 /districe/ 匹配自身及子路径 /districe/xxx/。
-// - 站外项不高亮。
 export function isNavItemActive(item, pathname) {
   if (!item || isExternalNavItem(item)) return false;
   const href = String(item.href ?? '').trim();

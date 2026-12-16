@@ -6,7 +6,9 @@ import { CONTENT_DIR, PROJECT_ROOT } from './content-routes.mjs';
 import {
   cardMarkupNodes,
   cardMediaNode,
+  extractCardBackground,
   hasTitleBackground,
+  isBackgroundMarkerNode,
   isMediaTitle,
   nodeTextValue,
   parseCardTitleNode,
@@ -44,6 +46,15 @@ function splitAtDivider(nodes = []) {
 
 function transformNodes(nodes = []) {
   return nodes.flatMap((node) => transformCardMarkup([node]));
+}
+
+function finalizeNodes(nodes = []) {
+  return nodes.filter((node) => {
+    if (!node || typeof node !== 'object') return true;
+    if (isBackgroundMarkerNode(node)) return false;
+    if (Array.isArray(node.children)) node.children = finalizeNodes(node.children);
+    return true;
+  });
 }
 
 function hasRenderableContent(nodes = [], exclude = null) {
@@ -181,13 +192,15 @@ export function buildArticleToc(headings = []) {
 }
 
 export function buildArticleSectionCard({ children = [], index = 0, label = '', variant = 'prose', heading = null } = {}) {
-  const parsed = parseCardTitleNode(heading);
-  const useBackground = shouldUseTitleBackground(parsed, children, heading);
+  const extracted = extractCardBackground(children, parseCardTitleNode(heading), heading);
+  const parsed = extracted.parsed;
+  const effectiveChildren = extracted.nodes;
+  const useBackground = shouldUseTitleBackground(parsed, effectiveChildren, heading);
   const hasMedia = !useBackground && (isMediaTitle(parsed) || hasTitleBackground(parsed));
   const variantName = useBackground ? 'background' : (hasMedia ? 'image' : variant);
   const className = ['article-section-card', `article-section-card--${variantName}`];
-  if (hasMedia && !hasRenderableContent(children, heading)) className.push('article-section-card--image-only');
-  const { before, after } = useBackground ? splitAtDivider(children) : { before: children, after: [] };
+  if (hasMedia && !hasRenderableContent(effectiveChildren, heading)) className.push('article-section-card--image-only');
+  const { before, after } = useBackground ? splitAtDivider(effectiveChildren) : { before: effectiveChildren, after: [] };
   const sourceChildren = before.flatMap((child) => (
     child === heading ? headingSourceNodes(child, parsed, true, useBackground) : transformCardMarkup([child])
   ));
@@ -200,13 +213,15 @@ export function buildArticleSectionCard({ children = [], index = 0, label = '', 
 }
 
 export function buildArticleSubcard({ children = [], index = 0, title = '', variant = 'prose', heading = null } = {}) {
-  const parsed = parseCardTitleNode(heading);
-  const useBackground = shouldUseTitleBackground(parsed, children, heading);
+  const extracted = extractCardBackground(children, parseCardTitleNode(heading), heading);
+  const parsed = extracted.parsed;
+  const effectiveChildren = extracted.nodes;
+  const useBackground = shouldUseTitleBackground(parsed, effectiveChildren, heading);
   const hasMedia = !useBackground && (isMediaTitle(parsed) || hasTitleBackground(parsed));
   const variantName = useBackground ? 'background' : (hasMedia ? 'image' : variant);
   const className = ['article-subcard', `article-subcard--${variantName}`];
-  if (hasMedia && !hasRenderableContent(children, heading)) className.push('article-subcard--image-only');
-  const { before, after } = useBackground ? splitAtDivider(children) : { before: children, after: [] };
+  if (hasMedia && !hasRenderableContent(effectiveChildren, heading)) className.push('article-subcard--image-only');
+  const { before, after } = useBackground ? splitAtDivider(effectiveChildren) : { before: effectiveChildren, after: [] };
   const sourceChildren = before.flatMap((child) => (
     child === heading ? headingSourceNodes(child, parsed, true, useBackground) : transformCardMarkup([child])
   ));
@@ -250,6 +265,9 @@ export function buildImageArticleCard({ href = '', src = '', alt = '', id = '', 
 }
 
 export function buildTitleBackgroundArticleCard({ parsed = null, heading = null, nodes = [], id = '' } = {}) {
+  const extracted = extractCardBackground(nodes, parsed, heading);
+  parsed = extracted.parsed;
+  nodes = extracted.nodes;
   if (!hasTitleBackground(parsed)) return [];
   const base = contentCardClasses({ kind: 'article' }).split(' ');
   const href = parsed.href || '';
@@ -311,7 +329,9 @@ function isHeroBoundary(node) {
 export function buildHeroCard({ heading, introNodes = [], context = {} } = {}) {
   if (!heading) return [];
 
-  const parsed = parseCardTitleNode(heading);
+  const extracted = extractCardBackground(introNodes, parseCardTitleNode(heading), heading);
+  const parsed = extracted.parsed;
+  introNodes = extracted.nodes;
   const useBackground = shouldUseTitleBackground(parsed, introNodes, heading);
   const isList = context.isList !== false;
   const media = !useBackground && (isMediaTitle(parsed) || hasTitleBackground(parsed));
@@ -417,7 +437,7 @@ export default function rehypeArticleSections() {
         else if (isElement(node, 'h3')) events.push({ type: 'h3', index });
       });
     if (events.length === 0 || !events.some((event) => event.type === 'h3')) {
-      tree.children = [...heroPrefix, ...children];
+      tree.children = finalizeNodes([...heroPrefix, ...children]);
       return;
     }
 
@@ -441,16 +461,19 @@ export default function rehypeArticleSections() {
         cursor = nextIndex;
         subIndex += 1;
         const h3 = children[event.index];
-        const parsed = parseCardTitleNode(h3);
+        let parsed = parseCardTitleNode(h3);
         const title = titleLabel(parsed, h3);
         const id = uniqueSlug(title, seen);
         h3.properties = { ...(h3.properties ?? {}), id };
-        const summaryText = group.slice(1).map(nodeText).join('').trim();
-        if (shouldUseTitleBackground(parsed, group.slice(1), h3)) {
+        const extracted = extractCardBackground(group.slice(1), parsed, h3);
+        const bodyNodes = extracted.nodes;
+        parsed = extracted.parsed;
+        const summaryText = bodyNodes.map(nodeText).join('').trim();
+        if (shouldUseTitleBackground(parsed, bodyNodes, h3)) {
           gridCards.push(buildTitleBackgroundArticleCard({
             parsed,
             heading: h3,
-            nodes: group.slice(1),
+            nodes: bodyNodes,
             id,
           }));
         } else if (isMediaTitle(parsed)) {
@@ -470,10 +493,10 @@ export default function rehypeArticleSections() {
           }));
         } else {
           gridCards.push(buildArticleSubcard({
-            children: group,
+            children: [h3, ...bodyNodes],
             index: subIndex,
             title,
-            variant: articleSectionVariant(group.slice(1)),
+            variant: articleSectionVariant(bodyNodes),
             heading: h3,
           }));
         }
@@ -482,7 +505,7 @@ export default function rehypeArticleSections() {
       if (cursor < children.length) pendingIntro.push(...children.slice(cursor));
       if (pendingIntro.length) output.push(...pendingIntro);
       if (gridCards.length) output.push(element('div', { className: ['article-card-grid'] }, gridCards));
-      tree.children = [...heroPrefix, ...output];
+      tree.children = finalizeNodes([...heroPrefix, ...output]);
       return;
     }
 
@@ -536,16 +559,19 @@ export default function rehypeArticleSections() {
         if (group.heading) {
           subIndex += 1;
           const h3 = group.heading;
-          const parsed = parseCardTitleNode(h3);
+          let parsed = parseCardTitleNode(h3);
           const title = titleLabel(parsed, h3);
           const id = uniqueSlug(title, seen);
           h3.properties = { ...(h3.properties ?? {}), id };
-          const summaryText = group.children.slice(1).map(nodeText).join('').trim();
-          if (shouldUseTitleBackground(parsed, group.children.slice(1), h3)) {
+          const extracted = extractCardBackground(group.children.slice(1), parsed, h3);
+          const bodyNodes = extracted.nodes;
+          parsed = extracted.parsed;
+          const summaryText = bodyNodes.map(nodeText).join('').trim();
+          if (shouldUseTitleBackground(parsed, bodyNodes, h3)) {
             gridCards.push(buildTitleBackgroundArticleCard({
               parsed,
               heading: h3,
-              nodes: group.children.slice(1),
+              nodes: bodyNodes,
               id,
             }));
           } else if (isMediaTitle(parsed)) {
@@ -565,10 +591,10 @@ export default function rehypeArticleSections() {
             }));
           } else {
             gridCards.push(buildArticleSubcard({
-              children: group.children,
+              children: [h3, ...bodyNodes],
               index: subIndex,
               title,
-              variant: articleSectionVariant(group.children.slice(1)),
+              variant: articleSectionVariant(bodyNodes),
               heading: h3,
             }));
           }
@@ -587,6 +613,6 @@ export default function rehypeArticleSections() {
 
     if (cursor < children.length) pendingIntro.push(...children.slice(cursor));
     flushGrid();
-    tree.children = [...heroPrefix, buildArticleToc(headings), ...output, ...pendingIntro];
+    tree.children = finalizeNodes([...heroPrefix, buildArticleToc(headings), ...output, ...pendingIntro]);
   };
 }

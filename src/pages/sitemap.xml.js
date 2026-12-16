@@ -19,7 +19,7 @@ export function GET() {
 
   const warning = configured
     ? ''
-    : `<!-- 占位域名：SITE_URL 仍为 ${resolved}，请在 src/site.config.mjs 填入真实域名后重建 -->\n`;
+    : `<!-- 占位域名：SITE_URL 仍为 ${resolved}，请在当前站点 site.config.json 填入真实域名后重建 -->\n`;
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${warning}<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
 
   return new Response(xml, {

@@ -1,5 +1,5 @@
-// 构建期列表插入：把 Markdown 中的 {% list ... /%} 占位符替换为静态卡片区。
-// 两种条目插入：entries（排除 index.md 的文章）/ collections（只有 index.md 的合集）。
+// 构建期列表插入：把 Markdown 中的 {% lists /%} / {% pages /%} 占位符替换为静态卡片区。
+// lists：当前目录直接下级目录 index.md；pages：当前目录非 index.md。
 // 零客户端脚本、零网络、零真源写入；所有数据来自现有 content 目录派生接口。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +14,9 @@ import {
   withTitleBackground,
 } from './card-markup.mjs';
 
-export const LIST_NAMES = Object.freeze(['entries', 'collections']);
+export const LIST_NAMES = Object.freeze(['lists', 'pages']);
 
-const DIRECTIVE_SOURCE = String.raw`{%\s*list\s+([^%]*?)\s*\/\s*%}`;
-const ATTR_KEYS = new Set(['name', 'collection', 'limit']);
+const DIRECTIVE_SOURCE = String.raw`{%\s*(lists|pages)\s*\/\s*%}`;
 const SLOT_CLASS = 'kb-list-slot';
 
 function directivePattern() {
@@ -56,48 +55,16 @@ function normalizeCollection(value) {
 }
 
 /**
- * 解析单个 {% list ... /%} 的内容体。
- * 只接受双引号属性；未知属性、重复属性、非法 limit、未知 collection 均抛错。
- * entries 省略 collection 时取当前合集；collections 省略时取全部合集。
+ * 解析单个 {% lists /%} 或 {% pages /%} 插槽名。
+ * lists 只取当前目录直接下级目录 index.md；pages 只取当前目录非 index.md，均不递归。
  */
 export function parseListDirective(raw, context = {}) {
-  const body = String(raw ?? '').trim();
-  const attrs = {};
-  // Astro 的 Markdown 链会把直引号转成弯引号；两种写法都接受，但同一属性仍要求成对。
-  const attrPattern = /([A-Za-z][\w-]*)\s*=\s*(["“])([^"“”]*)(["”])/g;
-  let rest = body;
-
-  for (const match of body.matchAll(attrPattern)) {
-    const key = match[1];
-    if (!ATTR_KEYS.has(key)) {
-      throw new Error(`未知参数 "${key}"，仅支持 name/collection/limit`);
-    }
-    if (Object.hasOwn(attrs, key)) {
-      throw new Error(`参数 "${key}" 重复`);
-    }
-    attrs[key] = match[3];
-    rest = rest.replace(match[0], ' ');
-  }
-
-  if (rest.trim()) {
-    throw new Error(`无法解析的参数片段：${rest.trim()}`);
-  }
-
-  const name = String(attrs.name ?? '').trim();
+  const name = String(raw ?? '').trim();
   if (!LIST_NAMES.includes(name)) {
-    throw new Error(`未知 name "${name || '(空)'}"，仅支持 ${LIST_NAMES.join(' / ')}`);
+    throw new Error(`未知插槽 "${name || '(空)'}"，仅支持 ${LIST_NAMES.join(' / ')}`);
   }
 
-  let limit = null;
-  if (attrs.limit !== undefined) {
-    if (!/^[1-9]\d*$/.test(attrs.limit.trim())) {
-      throw new Error('limit 必须是正整数，0、负数与非数字无效');
-    }
-    limit = Number(attrs.limit.trim());
-  }
-
-  const fallback = name === 'entries' ? (context.currentCollection ?? '') : '';
-  const collection = normalizeCollection(attrs.collection ?? fallback);
+  const collection = normalizeCollection(context.currentCollection ?? '');
   if (collection) {
     const routes = getContentRoutes();
     if (!routes.some((route) => route.kind === 'list' && route.url === `/${collection}/`)) {
@@ -105,7 +72,7 @@ export function parseListDirective(raw, context = {}) {
     }
   }
 
-  return { name, collection, limit };
+  return { name, collection, limit: null };
 }
 
 export function renderCard(card) {
@@ -155,45 +122,35 @@ export function renderCard(card) {
   ]);
 }
 
-function withLimit(items, limit) {
-  return Number.isInteger(limit) && limit > 0 ? items.slice(0, limit) : items;
-}
-
-// 插入文章：当前合集及子目录下的条目页（排除 index.md），URL 字典序。
-function entriesNodes({ collection, limit }) {
+// 插入页面：当前目录下的非 index.md 条目页，不遍历子目录，URL 字典序。
+function pagesNodes({ collection }) {
   const listRoute = getContentRoutes().find((route) => (
     route.kind === 'list' && route.url === `/${collection}/`
   ));
   const label = listRoute?.title ?? '文章';
-  const items = withLimit(
-    contentEntries(collection)
-      .map((entry) => toContentCard({
-        title: cardTitleWithHeroImage(entry),
-        summary: entry.summary || '暂无摘要',
-        footPrimary: String(entry.meta.published_at ?? ''),
-        footSecondary: '',
-        ariaLabel: `阅读正文：${entry.title}`,
-        href: entry.url,
-      }, 'article')),
-    limit,
-  );
+  const items = contentEntries(collection)
+    .map((entry) => toContentCard({
+      title: cardTitleWithHeroImage(entry),
+      summary: entry.summary || '暂无摘要',
+      footPrimary: String(entry.meta.published_at ?? ''),
+      footSecondary: '',
+      ariaLabel: `阅读正文：${entry.title}`,
+      href: entry.url,
+    }, 'article'));
   return cardGridNodes(`${label}列表`, items);
 }
 
-// 插入合集：只取 index.md 列表页（排除根首页），URL 字典序。
-function collectionsNodes({ limit }) {
-  const items = withLimit(
-    contentCollections()
-      .map((route) => toContentCard({
-        title: cardTitleWithHeroImage(route),
-        summary: route.summary || '暂无摘要',
-        footPrimary: route.url,
-        footSecondary: '',
-        ariaLabel: `打开合集：${route.title}`,
-        href: route.url,
-      }, 'article')),
-    limit,
-  );
+// 插入合集：只取当前目录直接下级目录的 index.md，不递归，URL 字典序。
+function listsNodes({ collection }) {
+  const items = contentCollections(collection)
+    .map((route) => toContentCard({
+      title: cardTitleWithHeroImage(route),
+      summary: route.summary || '暂无摘要',
+      footPrimary: route.url,
+      footSecondary: '',
+      ariaLabel: `打开合集：${route.title}`,
+      href: route.url,
+    }, 'article'));
   return cardGridNodes('合集列表', items);
 }
 
@@ -204,14 +161,13 @@ function cardGridNodes(label, cards) {
 }
 
 function buildSlot(directive, context, file) {
-  let children;
-  if (directive.name === 'entries') children = entriesNodes(directive);
-  else children = collectionsNodes(directive);
+  const children = directive.name === 'pages'
+    ? pagesNodes(directive)
+    : listsNodes(directive);
 
   const props = {
     className: [SLOT_CLASS],
     dataKbListSlot: directive.name,
-    dataKbListLimit: directive.limit === null ? undefined : String(directive.limit),
   };
   if (directive.collection) props.dataKbListCollection = directive.collection;
 

@@ -1,0 +1,155 @@
+name: Publish configured sites
+
+# 发现所有带 site.config.json 的站点：根站 content/site.config.json 与 content/<id>/site.config.json。
+# 项目仍只构建一次统一站点：content/ -> dist/。
+# 根站直接发布 dist/ 到其配置的仓库分支，并保留远端历史（快进提交，不强推）；
+# 子站先把 dist/<id>/ 原地分发为仓库根路径，再以覆盖式发布到各自配置的仓库分支。
+# 目标仓库与分支来自配置，本 workflow 零硬编码仓库名。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-sites
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+      distributeMatrix: ${{ steps.set.outputs.distribute }}
+      rootSite: ${{ steps.set.outputs.root }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Discover configured sites
+        id: set
+        run: |
+          node scripts/discover-sites.mjs --github-output "$GITHUB_OUTPUT"
+          node -e '
+          const fs = require("fs");
+          const { execFileSync } = require("child_process");
+          const sites = JSON.parse(execFileSync(process.execPath, ["scripts/discover-sites.mjs"], { encoding: "utf8" }));
+          const distributable = sites.filter((site) => site.distribute);
+          const root = sites.find((site) => !site.distribute);
+          if (!root) throw new Error("未发现根站配置");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `distribute=${JSON.stringify(distributable)}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `root=${JSON.stringify(root)}\n`);
+          '
+      - name: Show matrix
+        run: node scripts/discover-sites.mjs
+
+  build:
+    needs: discover
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Restore apple-touch-icon
+        run: base64 -d public/apple-touch-icon.png.b64 > public/apple-touch-icon.png
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build unified site once
+        run: npm run build
+
+      - name: Pack dist
+        run: tar -czf site-dist.tar.gz -C dist .
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: site-dist.tar.gz
+          retention-days: 1
+
+  publish:
+    needs: [discover, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.discover.outputs.distributeMatrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download unified dist
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: artifact
+
+      - name: Extract unified dist
+        run: mkdir -p dist && tar -xzf artifact/site-dist.tar.gz -C dist
+
+      - name: Distribute ${{ matrix.site.id }}
+        run: node scripts/distribute-site.mjs "${{ matrix.site.id }}"
+
+      - name: Publish ${{ matrix.site.id }} -> ${{ matrix.site.repo }}@${{ matrix.site.branch }}
+        env:
+          GIT_REMOTE_TOKEN: ${{ secrets.SITE_PAT }}
+        run: |
+          if [ -z "$GIT_REMOTE_TOKEN" ]; then
+            echo "缺少 secrets.SITE_PAT（需对各目标仓 Contents: write）" >&2
+            exit 1
+          fi
+          bash scripts/publish-site.sh \
+            "${{ matrix.site.id }}" \
+            "${{ matrix.site.repo }}" \
+            "${{ matrix.site.branch }}"
+
+  publish-root:
+    needs: [discover, build]
+    runs-on: ubuntu-latest
+    env:
+      ROOT_REPO: ${{ fromJSON(needs.discover.outputs.rootSite).repo }}
+      ROOT_BRANCH: ${{ fromJSON(needs.discover.outputs.rootSite).branch }}
+      GIT_REMOTE_TOKEN: ${{ secrets.SITE_PAT }}
+    steps:
+      - name: Download unified dist
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: artifact
+
+      - name: Extract unified dist
+        run: mkdir -p dist && tar -xzf artifact/site-dist.tar.gz -C dist
+
+      - name: Publish root -> ${{ env.ROOT_REPO }}@${{ env.ROOT_BRANCH }} (history-preserving)
+        run: |
+          set -euo pipefail
+          if [ -z "$GIT_REMOTE_TOKEN" ]; then
+            echo "缺少 secrets.SITE_PAT（需对根站仓库 Contents: write）" >&2
+            exit 1
+          fi
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          git clone --quiet --branch "$ROOT_BRANCH" --single-branch \
+            "https://x-access-token:${GIT_REMOTE_TOKEN}@github.com/${ROOT_REPO}.git" "$TMP_DIR/repo"
+          cd "$TMP_DIR/repo"
+          git config user.name "site-publisher"
+          git config user.email "site-publisher@users.noreply.github.com"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R "$GITHUB_WORKSPACE/dist"/. "$TMP_DIR/repo"/
+          git add -A
+          if git diff --cached --quiet; then
+            echo "[publish-root] 无变更，跳过"
+            exit 0
+          fi
+          git commit -q -m "deploy: root site build $(date -u +%Y%m%dT%H%M%SZ)"
+          git push origin "HEAD:refs/heads/$ROOT_BRANCH"
+          echo "[publish-root] $ROOT_REPO@$ROOT_BRANCH done"

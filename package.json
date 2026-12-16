@@ -4,15 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build && node scripts/build-ai-sitemap.mjs --check",
-    "build:data": "node plugins/kb-data/bin/prepare-data.mjs",
-    "build:ai": "node scripts/build-ai-sitemap.mjs --check",
+    "dev": "node scripts/dev-site.mjs",
+    "build": "node scripts/build-all.mjs",
+    "distribute": "node scripts/distribute-site.mjs",
     "preview": "astro preview"
   },
   "dependencies": {
-    "astro": "5.18.2",
-    "zod": "4.6.7"
+    "astro": "5.18.2"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "^4.70.1"

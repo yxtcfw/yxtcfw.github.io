@@ -1,14 +1,21 @@
 ---
-// 根路由薄壳：只选择 content/index.md，并把渲染交给统一 ContentRoute。
+// 统一站点首页薄壳：content/index.md 渲染为 /，渲染交给统一 ContentRoute。
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentRoute from '../components/ContentRoute.astro';
-import { Content } from '../../content/index.md';
 import { getContentRoute } from '../content-routes.mjs';
-import { SITE_NAME } from '../site.config.mjs';
+import { getSiteConfigForPath } from '../site.config.mjs';
 
 const route = getContentRoute('/');
+const site = getSiteConfigForPath('/');
+const contentModules = import.meta.glob(
+  ['../../content/**/*.md', '!../../content/**/README.md', '!../../content/**/readme.md'],
+  { eager: true },
+);
+const homeKey = Object.keys(contentModules).find((candidate) => candidate.endsWith(`/content/${route.contentRel}.md`));
+if (!homeKey) throw new Error(`缺少站点首页 MD：${route.contentRel}.md`);
+const { Content } = contentModules[homeKey];
 ---
 
-<BaseLayout title={`${route.title} · ${SITE_NAME}`} description={route.summary}>
+<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary}>
   <ContentRoute route={route} Content={Content} />
 </BaseLayout>

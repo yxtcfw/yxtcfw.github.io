@@ -28,9 +28,7 @@ function dirFromModuleUrl(moduleUrl) {
 
 export function isProjectRootDir(dir) {
   const root = path.resolve(dir);
-  return fs.existsSync(path.join(root, 'content', 'index.md')) ||
-    fs.existsSync(path.join(root, 'plugins', 'kb-data', 'index.mjs')) ||
-    (fs.existsSync(path.join(root, 'content')) && fs.existsSync(path.join(root, 'plugins', 'kb-data')));
+  return fs.existsSync(path.join(root, 'content', 'index.md'));
 }
 
 export function resolveProjectRoot(options = {}) {
@@ -52,6 +50,7 @@ export function resolveProjectRoot(options = {}) {
 }
 
 export const PROJECT_ROOT = resolveProjectRoot();
-export const CONTENT_DIR = path.join(PROJECT_ROOT, 'content');
-export const DATA_DIR = path.join(PROJECT_ROOT, 'data');
-export const SOURCE_DIR = path.join(PROJECT_ROOT, 'plugins', 'kb-data', 'data-source');
+// 统一站点的内容根；一级文件夹是分发单元，不是独立构建入口。
+export const CONTENT_ROOT = path.join(PROJECT_ROOT, 'content');
+// 兼容导出：路由与静态复制都使用同一个内容根。
+export const CONTENT_DIR = CONTENT_ROOT;

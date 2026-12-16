@@ -1,24 +1,37 @@
 ---
 import '../styles/site.css';
-import { SITE_NAME, SITE_DESCRIPTION, SITE_BRAND, NAV_ITEMS, isExternalNavItem, isNavItemActive } from '../site.config.mjs';
+import {
+  getSiteConfigForPath,
+  isExternalNavItem,
+  isNavItemActive,
+  isSiteUrlConfigured,
+  resolveSiteUrl,
+  siteBrand,
+  siteFooter,
+  siteNavItems,
+  siteOrigin,
+} from '../site.config.mjs';
 
 const {
   title,
-  description = SITE_DESCRIPTION,
+  description = '',
 }: { title: string; description?: string } = Astro.props;
 
-// 未配置 SITE_URL 时不输出绝对 URL，避免 canonical / og:url 指向 localhost。
-const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : '';
 const pathname = Astro.url.pathname;
-// AI 入口发现：每页暴露同路径 Markdown 镜像与根级 llms.txt。
-const markdownUrl = pathname === '/' ? '/index.md' : `${pathname.replace(/\/+$/, '')}/index.md`;
-// header 菜单由 site.config 驱动；enabled=false 的项不渲染，站外项补安全属性。
-const navItems = NAV_ITEMS.filter((item) => item.enabled !== false);
-const brandExternal = isExternalNavItem(SITE_BRAND);
+const site = getSiteConfigForPath(pathname);
+const resolvedUrl = resolveSiteUrl(process.env, site);
+const canonical = isSiteUrlConfigured(resolvedUrl)
+  ? new URL(pathname, siteOrigin(resolvedUrl)).href
+  : '';
+const pageDescription = description || site.description;
+const brand = siteBrand(site);
+const navItems = siteNavItems(site).filter((item) => item.enabled);
+const footer = siteFooter(site);
+const brandExternal = isExternalNavItem(brand);
 ---
 
 <!doctype html>
-<html lang="zh-CN">
+<html lang={site.lang || 'zh-CN'}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -28,16 +41,14 @@ const brandExternal = isExternalNavItem(SITE_BRAND);
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <title>{title}</title>
-    <meta name="description" content={description} />
+    <meta name="description" content={pageDescription} />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:site_name" content={site.name} />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:description" content={pageDescription} />
     {canonical && <link rel="canonical" href={canonical} />}
     {canonical && <meta property="og:url" content={canonical} />}
-    <link rel="alternate" type="text/markdown" href={markdownUrl} title="Markdown 版本" />
-    <link rel="describedby" type="text/plain" href="/llms.txt" title="AI 站点地图" />
   </head>
   <body>
     <a class="skip-link" href="#main">跳到主要内容</a>
@@ -45,10 +56,10 @@ const brandExternal = isExternalNavItem(SITE_BRAND);
       <div class="topbar__inner">
         <a
           class="brand"
-          href={SITE_BRAND.href}
+          href={brand.href}
           {...(brandExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-          aria-current={!brandExternal && isNavItemActive(SITE_BRAND, pathname) ? 'page' : undefined}
-        >{SITE_BRAND.label}</a>
+          aria-current={!brandExternal && isNavItemActive(brand, pathname) ? 'page' : undefined}
+        >{brand.label}</a>
         <nav aria-label="主导航">
           {navItems.map((item) => {
             const external = isExternalNavItem(item);
@@ -67,8 +78,72 @@ const brandExternal = isExternalNavItem(SITE_BRAND);
       <slot />
     </main>
     <footer>
-      <span>数据来自公开目录采集 · 地区结论以官方实时审核为准</span>
-      <a href="/llms.txt">AI 站点地图 / 知识库</a>
+      <span>{footer.text}</span>
+      {footer.links.map((item) => {
+        const external = isExternalNavItem(item);
+        return (
+          <a
+            href={item.href}
+            {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+          >{item.label}</a>
+        );
+      })}
     </footer>
+    <script is:inline>
+      (() => {
+        const timers = new WeakMap();
+
+        function feedback(button, text, state) {
+          button.textContent = text;
+          if (state) button.dataset.state = state;
+          else delete button.dataset.state;
+          clearTimeout(timers.get(button));
+          timers.set(button, window.setTimeout(() => {
+            button.textContent = '复制';
+            delete button.dataset.state;
+          }, 1600));
+        }
+
+        function codeText(pre) {
+          const code = pre.querySelector('code');
+          const lines = code ? code.querySelectorAll('.line') : [];
+          if (lines.length) {
+            return Array.from(lines, (line) => line.textContent).join('\n').replace(/\n$/, '');
+          }
+          return String((code || pre).textContent || '').replace(/\n$/, '');
+        }
+
+        async function writeClipboard(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+          area.remove();
+          return ok;
+        }
+
+        document.addEventListener('click', async (event) => {
+          const button = event.target.closest('.code-copy');
+          if (!button) return;
+          const pre = button.closest('.code-block')?.querySelector('pre');
+          if (!pre) return;
+          try {
+            const ok = await writeClipboard(codeText(pre));
+            feedback(button, ok ? '已复制' : '复制失败', ok ? 'copied' : 'error');
+          } catch (_) {
+            feedback(button, '复制失败', 'error');
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

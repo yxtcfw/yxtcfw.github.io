@@ -1,11 +1,11 @@
-// content 目录路由映射：目录即合集，index.md 是合集列表页，其他 md 是条目页。
-// URL 严格跟随目录层级；零网络、零写回、零客户端脚本。
+// 统一站点内容路由映射：content/ 是唯一内容根，目录层级即 URL。
+// index.md 是目录首页，其他 md 是内容页；文件夹中的 site.config.json 只提供配置，不生成页面。
 import fs from 'node:fs';
 import path from 'node:path';
-import { PROJECT_ROOT, CONTENT_DIR } from './project-root.mjs';
+import { PROJECT_ROOT, CONTENT_DIR, CONTENT_ROOT } from './project-root.mjs';
 import { parseCardTitle } from './card-markup.mjs';
 
-export { PROJECT_ROOT, CONTENT_DIR };
+export { PROJECT_ROOT, CONTENT_DIR, CONTENT_ROOT };
 
 function scalar(value) {
   const trimmed = String(value).trim();
@@ -55,7 +55,7 @@ function humanizeSegment(segment) {
     .trim() || '未命名';
 }
 
-// 正文 H1 是首卡标题的真源；frontmatter title 只在无 H1 时兜底。
+// 正文 H1 只用于首卡渲染与卡片背景；页面标题、摘要统一来自 frontmatter。
 export function firstBodyHeading(body) {
   for (const line of String(body ?? '').split(/\r?\n/)) {
     const match = line.match(/^\s*#\s+(.+?)\s*#*\s*$/);
@@ -64,51 +64,19 @@ export function firstBodyHeading(body) {
   return '';
 }
 
-// Markdown 转单行纯文本：用于把首卡导语喂给 description 与知识库摘要。
-function plainText(markdown) {
-  return String(markdown ?? '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/!\(([^)]*)\)/g, '')
-    // 竖线按钮（如办理入口）是交互元素，整段剔除，不进 description/知识库摘要。
-    .replace(/\|\s*\[([^\]]+)\]\([^)]*\)\s*\|/g, '')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s*>\s?/gm, '')
-    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
-    .replace(/(\*\*|__|`)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-// H1 首卡内容：标题取 H1 纯文本，导语取 H1 之后到首个标题/列表宏之前的段落。
-// 有 H1 时页面 title/description 与知识库摘要统一用这里，保证与可见首卡一致；
-// 无 H1 时调用方回退 frontmatter。
-export function heroCardContent(body) {
-  const lines = String(body ?? '').split(/\r?\n/);
-  let h1Index = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (/^\s*#\s+/.test(lines[i])) { h1Index = i; break; }
-  }
-  if (h1Index < 0) return { heading: '', intro: '' };
-  const heading = parseCardTitle(lines[h1Index]).label || '';
-  const introLines = [];
-  for (let i = h1Index + 1; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (/^\s*#{1,6}\s+/.test(line) || /^\s*\{%/.test(line)) break;
-    // 分割线以下的正文不在首卡背景上层，也不进入 description/知识库摘要。
-    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) break;
-    introLines.push(line);
-  }
-  return { heading, intro: plainText(introLines.join('\n')) };
-}
-
 export function contentFiles(dir = CONTENT_DIR, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const name of fs.readdirSync(dir).sort()) {
     if (name.startsWith('.') || name.startsWith('_')) continue;
+    if (name === 'site.config.json') continue;
+    if (name.toLowerCase() === 'readme.md') continue;
     const full = path.join(dir, name);
     const stat = fs.statSync(full);
-    if (stat.isDirectory()) contentFiles(full, out);
-    else if (name.endsWith('.md')) out.push(full);
+    if (stat.isDirectory()) {
+      contentFiles(full, out);
+    } else if (name.endsWith('.md')) {
+      out.push(full);
+    }
   }
   return out;
 }
@@ -126,18 +94,18 @@ function routeForFile(file) {
   const { meta, body } = parseContentFrontMatter(fs.readFileSync(file, 'utf8'));
   const headingSource = firstBodyHeading(body);
   const hero = headingSource ? parseCardTitle(headingSource) : null;
-  const card = heroCardContent(body);
   const collectionSegments = isIndex ? urlSegments : parts.slice(0, -1);
   return {
     file,
     relativePath: relative,
+    contentRel: relative.replace(/\.md$/, ''),
     url: routeUrl(urlSegments),
     slug: urlSegments.join('/'),
     kind: isIndex ? 'list' : (meta.kind === 'list' ? 'list' : 'entry'),
     collection: collectionSegments.join('/'),
-    title: card.heading || hero?.label || String(meta.title ?? '').trim() || humanizeSegment(parts[parts.length - 1]),
+    title: String(meta.title ?? '').trim() || humanizeSegment(parts[parts.length - 1]),
     hero,
-    summary: card.intro || String(meta.summary ?? '').trim(),
+    summary: String(meta.summary ?? '').trim(),
     meta,
     breadcrumbItems: [],
   };
@@ -152,9 +120,7 @@ function breadcrumbItemsFor(route, routes) {
     const listRoute = routes.find((candidate) => candidate.url === `/${prefix}/` && candidate.kind === 'list');
     const isCurrent = prefix === route.slug;
     const label = isCurrent ? route.title : (listRoute?.title ?? humanizeSegment(segment));
-    items.push(isCurrent
-      ? { label }
-      : { label, href: `/${prefix}/` });
+    items.push(isCurrent ? { label } : { label, href: `/${prefix}/` });
   }
   return items;
 }
@@ -172,49 +138,34 @@ export function getContentRoute(url) {
   return route;
 }
 
-// 插入文章：只取条目页（kind==='entry'，天然排除 index.md），范围是当前合集及其子目录。
+function isDirectChildCollection(collection, parent) {
+  const value = String(collection ?? '');
+  const prefix = String(parent ?? '').replace(/\/+$/, '');
+  if (!prefix) return value !== '' && !value.includes('/');
+  return value.startsWith(`${prefix}/`) && !value.slice(prefix.length + 1).includes('/');
+}
+
+// pages 插槽：当前目录下的非 index.md，不进入子目录。
 export function contentEntries(collection = '') {
+  const parent = String(collection ?? '').replace(/\/+$/, '');
   return getContentRoutes().filter((route) => (
-    route.kind === 'entry' && (
-      !collection || route.collection === collection || route.collection.startsWith(`${collection}/`)
-    )
+    route.kind === 'entry' && route.collection === parent
   ));
 }
 
-// 插入合集：只取 index.md 列表页（kind==='list'），默认取全部合集并排除根首页。
+// lists 插槽：当前目录的直接下级目录 index.md，不递归更深层级。
 export function contentCollections(collection = '') {
+  const parent = String(collection ?? '').replace(/\/+$/, '');
   return getContentRoutes().filter((route) => (
-    route.kind === 'list' && route.url !== '/' && (
-      !collection || route.collection === collection || route.collection.startsWith(`${collection}/`)
-    )
+    path.posix.basename(route.relativePath) === 'index.md' &&
+    route.url !== '/' &&
+    isDirectChildCollection(route.collection, parent)
   ));
 }
 
-// 列表卡需要沿用正文 H1 的背景图；route.title 已清洗为纯文字，这里补回图片标记。
 export function cardTitleWithHeroImage(route) {
   const src = route.hero?.background?.src;
   if (!src) return route.title;
   const alt = route.hero.background.alt || '';
-  return `${route.title} ![${alt}](${src})`;
-}
-
-export function listItemsForRoute(route) {
-  if (route.url === '/') {
-    return contentCollections().map((collection) => ({
-      kind: 'collection',
-      title: cardTitleWithHeroImage(collection),
-      summary: collection.summary || '暂无摘要',
-      href: collection.url,
-    }));
-  }
-
-  return contentEntries(route.collection).map((entry) => ({
-    kind: 'article',
-    title: cardTitleWithHeroImage(entry),
-    summary: entry.summary || '暂无摘要',
-    footPrimary: String(entry.meta.published_at ?? ''),
-    footSecondary: '',
-    ariaLabel: `阅读正文：${entry.title}`,
-    href: entry.url,
-  }));
+  return `${route.title} |![${alt}](${src})|`;
 }

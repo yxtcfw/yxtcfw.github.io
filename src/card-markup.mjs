@@ -7,10 +7,13 @@ const LINKED_IMAGE_PATTERN = new RegExp(String.raw`^\[\s*!\[([^\]]*)\]\((${URL_C
 const LINK_PATTERN = new RegExp(String.raw`^\[([^\]]+)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)$`);
 const INLINE_LINKED_IMAGE_PATTERN = new RegExp(String.raw`\[\s*!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
 const INLINE_IMAGE_PATTERN = new RegExp(String.raw`!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
-const INLINE_BARE_IMAGE_PATTERN = new RegExp(String.raw`!\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)`, 'g');
+// 背景图只认竖线包裹的图片标记：|![alt](url)|，alt 可为空。
+const PIPE_IMAGE_SOURCE = String.raw`\|\s*!\[([^\]]*)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\|`;
+const PIPE_IMAGE_PATTERN = new RegExp(PIPE_IMAGE_SOURCE, 'g');
 const PIPE_BUTTON_PATTERN = new RegExp(String.raw`\|\s*\[([^\]]+)\]\((${URL_CAPTURE})${LINK_TITLE_SUFFIX}\)\s*\|`, 'g');
-// 代码块与表格不参与竖线按钮转换：表格列分隔符属于表格语法，不应被误判成按钮标记。
+// 代码块与表格不参与竖线标记转换：表格列分隔符属于表格语法，不应被误判成按钮或背景图。
 const SKIP_TAGS = new Set(['code', 'pre', 'script', 'style', 'table']);
+const BACKGROUND_MARKER_CLASS = 'kb-background-marker';
 
 function textNode(value) {
   return { type: 'text', value: String(value ?? '') };
@@ -36,12 +39,24 @@ export function isSafeUrl(value) {
   return /^https?:\/\/[^\s)]+$/i.test(href);
 }
 
-function titleBackground(src, alt = '') {
+export function titleBackground(src, alt = '') {
   return src ? { src: String(src), alt: String(alt ?? '') } : null;
 }
 
 export function hasTitleBackground(parsed) {
   return Boolean(parsed?.background?.src);
+}
+
+export function backgroundMarkerNode(src, alt = '') {
+  return element('span', {
+    className: [BACKGROUND_MARKER_CLASS],
+    dataKbBackgroundSrc: String(src ?? ''),
+    dataKbBackgroundAlt: String(alt ?? ''),
+  }, []);
+}
+
+export function isBackgroundMarkerNode(node) {
+  return isElement(node, 'span') && hasClassName(node, BACKGROUND_MARKER_CLASS);
 }
 
 export function titleBackgroundStyle(parsed) {
@@ -74,6 +89,19 @@ function stripHeading(source) {
     .trim();
 }
 
+function extractPipedTitleBackground(source) {
+  let cleaned = String(source ?? '');
+  let background = null;
+  for (const match of cleaned.matchAll(PIPE_IMAGE_PATTERN)) {
+    if (isSafeUrl(match[2])) {
+      background = titleBackground(match[2], match[1]);
+      break;
+    }
+  }
+  cleaned = cleaned.replace(PIPE_IMAGE_PATTERN, '').replace(/\s+/g, ' ').trim();
+  return { cleaned, background };
+}
+
 function extractInlineTitleImages(source) {
   let cleaned = String(source ?? '');
   const images = [];
@@ -84,11 +112,7 @@ function extractInlineTitleImages(source) {
   for (const match of cleaned.matchAll(INLINE_IMAGE_PATTERN)) {
     images.push({ alt: match[1] || '', src: match[2], href: '' });
   }
-  cleaned = cleaned.replace(INLINE_IMAGE_PATTERN, '');
-  for (const match of cleaned.matchAll(INLINE_BARE_IMAGE_PATTERN)) {
-    images.push({ alt: '', src: match[1], href: '' });
-  }
-  cleaned = cleaned.replace(INLINE_BARE_IMAGE_PATTERN, '').replace(/\s+/g, ' ').trim();
+  cleaned = cleaned.replace(INLINE_IMAGE_PATTERN, '').replace(/\s+/g, ' ').trim();
   return {
     cleaned,
     image: images.find((item) => isSafeUrl(item.src)) || null,
@@ -98,7 +122,22 @@ function extractInlineTitleImages(source) {
 }
 
 export function parseCardTitle(value) {
-  const source = stripHeading(value);
+  const piped = extractPipedTitleBackground(stripHeading(value));
+  const source = piped.cleaned;
+  const marker = piped.background;
+
+  if (!source && marker) {
+    return {
+      kind: 'image',
+      label: marker.alt,
+      alt: marker.alt,
+      src: marker.src,
+      href: '',
+      background: marker,
+      hasText: false,
+    };
+  }
+
   const linkedImage = source.match(LINKED_IMAGE_PATTERN);
   if (linkedImage) {
     const [, alt, imageSrc, href] = linkedImage;
@@ -109,7 +148,7 @@ export function parseCardTitle(value) {
         alt: alt || '',
         src: imageSrc,
         href: isSafeUrl(href) ? href : '',
-        background: titleBackground(imageSrc, alt),
+        background: marker,
         hasText: false,
       };
     }
@@ -125,7 +164,7 @@ export function parseCardTitle(value) {
         alt: alt || '',
         src: imageSrc,
         href: '',
-        background: titleBackground(imageSrc, alt),
+        background: marker,
         hasText: false,
       };
     }
@@ -133,16 +172,16 @@ export function parseCardTitle(value) {
 
   const inline = extractInlineTitleImages(source);
   if (inline.hasImageSyntax) {
-    const background = inline.image ? titleBackground(inline.image.src, inline.image.alt) : null;
     const label = inline.cleaned;
     if (!label) {
+      const alt = inline.image?.alt || inline.fallbackAlt || marker?.alt || '';
       return {
         kind: 'image',
-        label: inline.image?.alt || inline.fallbackAlt || '',
-        alt: inline.image?.alt || inline.fallbackAlt || '',
-        src: inline.image?.src || '',
+        label: alt,
+        alt,
+        src: inline.image?.src || marker?.src || '',
         href: '',
-        background,
+        background: marker,
         hasText: false,
       };
     }
@@ -154,7 +193,7 @@ export function parseCardTitle(value) {
         alt: inline.image?.alt || inline.fallbackAlt || '',
         src: inline.image?.src || '',
         href: inlineLink[2],
-        background,
+        background: marker,
         hasText: true,
       };
     }
@@ -164,7 +203,7 @@ export function parseCardTitle(value) {
       alt: inline.image?.alt || inline.fallbackAlt || '',
       src: inline.image?.src || '',
       href: '',
-      background,
+      background: marker,
       hasText: true,
     };
   }
@@ -173,11 +212,11 @@ export function parseCardTitle(value) {
   if (link) {
     const [, label, href] = link;
     if (isSafeUrl(href)) {
-      return { kind: 'link', label, alt: '', src: '', href, hasText: true };
+      return { kind: 'link', label, alt: '', src: '', href, background: marker, hasText: true };
     }
   }
 
-  return { kind: 'text', label: source, alt: '', src: '', href: '', hasText: Boolean(source) };
+  return { kind: 'text', label: source, alt: '', src: '', href: '', background: marker, hasText: Boolean(source) };
 }
 
 function findNode(node, predicate) {
@@ -200,6 +239,7 @@ export function nodeTextValue(node) {
 
 function collectTitleImages(node, out = []) {
   if (!node || typeof node !== 'object') return out;
+  if (isBackgroundMarkerNode(node)) return out;
   if (isElement(node, 'img')) {
     out.push({
       src: String(node.properties?.src ?? ''),
@@ -211,9 +251,22 @@ function collectTitleImages(node, out = []) {
   return out;
 }
 
+function collectTitleBackgrounds(node, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (isBackgroundMarkerNode(node)) {
+    out.push({
+      src: String(node.properties?.dataKbBackgroundSrc ?? ''),
+      alt: String(node.properties?.dataKbBackgroundAlt ?? ''),
+    });
+    return out;
+  }
+  for (const child of node.children ?? []) collectTitleBackgrounds(child, out);
+  return out;
+}
+
 export function stripTitleImageNodes(node) {
   if (!node || typeof node !== 'object') return null;
-  if (isElement(node, 'img')) return null;
+  if (isBackgroundMarkerNode(node) || isElement(node, 'img')) return null;
   const copy = { ...node };
   if (Array.isArray(node.children)) {
     copy.children = node.children
@@ -227,24 +280,27 @@ export function stripTitleImageNodes(node) {
 export function parseCardTitleNode(node) {
   if (!node || typeof node !== 'object') return parseCardTitle('');
 
+  const backgrounds = collectTitleBackgrounds(node);
   const images = collectTitleImages(node);
   const cleanedNode = stripTitleImageNodes(node);
   const text = nodeTextValue(cleanedNode).trim();
+  const marker = backgrounds.find((item) => isSafeUrl(item.src)) || null;
   const safeImage = images.find((item) => isSafeUrl(item.src)) || null;
-  const fallbackAlt = images[0]?.alt || '';
-  const link = findNode(node, (item) => (
+  const fallbackAlt = marker?.alt || images[0]?.alt || '';
+  const link = findNode(cleanedNode, (item) => (
     isElement(item, 'a') && !hasClassName(item, 'card-button') && isSafeUrl(item.properties?.href)
   ));
+  const background = marker ? titleBackground(marker.src, marker.alt) : null;
 
-  if (images.length) {
-    const alt = safeImage?.alt || fallbackAlt;
-    const background = safeImage ? titleBackground(safeImage.src, alt) : null;
+  if (marker || images.length) {
+    const alt = safeImage?.alt || marker?.alt || fallbackAlt;
+    const src = safeImage?.src || marker?.src || '';
     if (!text) {
       return {
         kind: link ? 'linkedImage' : 'image',
         label: alt,
         alt,
-        src: safeImage?.src || '',
+        src,
         href: link ? String(link.properties.href) : '',
         background,
         hasText: false,
@@ -254,7 +310,7 @@ export function parseCardTitleNode(node) {
       kind: link ? 'link' : 'text',
       label: text,
       alt,
-      src: safeImage?.src || '',
+      src,
       href: link ? String(link.properties.href) : '',
       background,
       hasText: true,
@@ -262,7 +318,6 @@ export function parseCardTitleNode(node) {
   }
 
   const parsedText = parseCardTitle(text);
-  // GFM 会把 `!(https://...)` 中的 URL 自动转成链接；先识别裸图语法，避免误判成普通链接卡。
   if (parsedText.background) return parsedText;
 
   if (link) {
@@ -277,6 +332,49 @@ export function parseCardTitleNode(node) {
   }
 
   return parsedText;
+}
+
+function pullBackgroundMarker(node, state, exclude) {
+  if (!node || typeof node !== 'object') return node;
+  if (node === exclude) return node;
+  if (isBackgroundMarkerNode(node)) {
+    const src = String(node.properties?.dataKbBackgroundSrc ?? '');
+    const alt = String(node.properties?.dataKbBackgroundAlt ?? '');
+    if (!state.background && isSafeUrl(src)) state.background = titleBackground(src, alt);
+    return null;
+  }
+  if (Array.isArray(node.children)) {
+    node.children = node.children
+      .map((child) => pullBackgroundMarker(child, state, exclude))
+      .filter(Boolean);
+    if (isElement(node, 'p') && node.children.every((child) => (
+      child?.type === 'text' && !String(child.value ?? '').trim()
+    ))) return null;
+  }
+  return node;
+}
+
+// 卡片正文中的 |![](url)| 已由竖线标记转换为背景标记节点；这里递归提取为当前卡片背景并移除标记。
+// 标题已有背景时不覆盖，只清理标记节点。
+export function extractCardBackground(nodes = [], parsed = null, exclude = null) {
+  const state = { background: null };
+  const kept = (nodes ?? [])
+    .map((node) => pullBackgroundMarker(node, state, exclude))
+    .filter(Boolean);
+  const { background } = state;
+  if (!background) return { nodes: kept, parsed };
+
+  const base = parsed && typeof parsed === 'object' ? parsed : parseCardTitle('');
+  if (hasTitleBackground(base)) return { nodes: kept, parsed: base };
+  return {
+    nodes: kept,
+    parsed: {
+      ...base,
+      background,
+      src: base.src || background.src,
+      alt: base.alt || background.alt,
+    },
+  };
 }
 
 export function cardMarkupNodes(value) {
@@ -323,14 +421,31 @@ function addButtonClass(node) {
   return node;
 }
 
-// Markdown 会先把 [文字](url) 解析成 <a>，竖线留在相邻文本节点里。
-// 这里按「尾竖线文本 + 链接 + 首竖线文本」的兄弟结构补一次按钮转换。
+// Markdown 会把竖线标记拆成「尾竖线文本 + 图片/链接 + 首竖线文本」的兄弟结构。
+// 这里补一次转换：图片转成背景标记节点，链接转成竖线按钮。
 export function transformCardButtonNodes(nodes = []) {
   const output = [];
   for (let index = 0; index < nodes.length; index += 1) {
     const current = nodes[index];
     const previous = index > 0 ? nodes[index - 1] : null;
     const next = index < nodes.length - 1 ? nodes[index + 1] : null;
+
+    if (
+      previous && next
+      && hasTrailingPipe(previous)
+      && isElement(current, 'img')
+      && hasLeadingPipe(next)
+    ) {
+      const src = String(current.properties?.src ?? '');
+      if (isSafeUrl(src)) {
+        stripPipe(previous, false);
+        stripPipe(next, true);
+        output.push(backgroundMarkerNode(src, String(current.properties?.alt ?? '')));
+        if (String(next.value ?? '')) output.push(next);
+        index += 1;
+        continue;
+      }
+    }
 
     if (
       previous && next
