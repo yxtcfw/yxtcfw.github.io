@@ -81,6 +81,23 @@ export function withTitleBackground(properties = {}, parsed = null, className = 
   return props;
 }
 
+// 背景卡的真实图片节点：由图片按原比例撑起卡片高度，CSS 背景只保留为加载兜底。
+// alt 留空，避免装饰图重复朗读；卡片本身已有 aria-label / aria-labelledby。
+export function titleBackgroundImageNode(parsed) {
+  if (!hasTitleBackground(parsed)) return null;
+  return element('img', {
+    className: ['title-bg__image'],
+    src: parsed.background.src,
+    alt: '',
+    loading: 'lazy',
+    decoding: 'async',
+  }, []);
+}
+
+export function titleBackgroundContentNode(children = []) {
+  return element('div', { className: ['title-bg__content'] }, children);
+}
+
 function stripHeading(source) {
   return String(source ?? '')
     .trim()

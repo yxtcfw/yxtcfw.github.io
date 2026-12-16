@@ -12,6 +12,8 @@ import {
   isMediaTitle,
   nodeTextValue,
   parseCardTitleNode,
+  titleBackgroundContentNode,
+  titleBackgroundImageNode,
   transformCardMarkup,
   withTitleBackground,
 } from './card-markup.mjs';
@@ -75,7 +77,10 @@ function shouldUseTitleBackground(parsed, nodes = [], heading = null) {
 }
 
 function backgroundWrapper(parsed, className, children = []) {
-  return element('div', withTitleBackground({ className: [className] }, parsed), children);
+  return element('div', withTitleBackground({ className: [className] }, parsed), [
+    titleBackgroundImageNode(parsed),
+    titleBackgroundContentNode(children),
+  ].filter(Boolean));
 }
 
 function titleLabel(parsed, node) {

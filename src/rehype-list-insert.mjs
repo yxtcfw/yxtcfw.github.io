@@ -11,6 +11,8 @@ import {
   hasTitleBackground,
   isMediaTitle,
   parseCardTitle,
+  titleBackgroundContentNode,
+  titleBackgroundImageNode,
   withTitleBackground,
 } from './card-markup.mjs';
 
@@ -116,8 +118,15 @@ export function renderCard(card) {
     ? withTitleBackground({ className: ['card-head', 'card-head--title-bg'] }, parsed)
     : { className: ['card-head'] };
 
+  const headNode = element('div', headProps, useBackground
+    ? [
+      titleBackgroundImageNode(parsed),
+      titleBackgroundContentNode(headChildren),
+    ].filter(Boolean)
+    : headChildren);
+
   return element(Tag, props, [
-    element('div', headProps, headChildren),
+    headNode,
     ...(!useBackground && summaryNode ? [summaryNode] : []),
   ]);
 }

@@ -125,9 +125,10 @@ footer {
   text-align: center;
 }
 
-h1 { font-size: 26px; margin: 0 0 12px; line-height: 1.3; text-wrap: balance; }
-h2 { font-size: 20px; margin: 24px 0 10px; line-height: 1.35; text-wrap: balance; }
-h3 { line-height: 1.45; text-wrap: balance; }
+/* 标题按可用宽度顺序排布，不用 balance，避免首行未满就提前换行。 */
+h1 { font-size: 26px; margin: 0 0 12px; line-height: 1.3; text-wrap: wrap; }
+h2 { font-size: 20px; margin: 24px 0 10px; line-height: 1.35; text-wrap: wrap; }
+h3 { line-height: 1.45; text-wrap: wrap; }
 main > h1, .panel > h1 { padding-left: 12px; border-left: 4px solid var(--accent); }
 p { margin: 8px 0; text-wrap: pretty; }
 li { text-wrap: pretty; }
@@ -362,14 +363,22 @@ article > h2 { margin-top: 28px; }
   background: var(--code-bar);
 }
 .code-block__lang {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--code-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .code-copy {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 36px;
   padding: 4px 10px;
   border-color: var(--code-border);
   border-radius: 6px;
@@ -377,6 +386,7 @@ article > h2 { margin-top: 28px; }
   color: var(--code-ink);
   font-size: 12px;
   line-height: 1.4;
+  text-align: center;
   white-space: nowrap;
 }
 .code-copy:hover { border-color: #9fbcff; color: #9fbcff; }
@@ -482,6 +492,9 @@ article > h2 { margin-top: 28px; }
   .card-foot span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   input[type="search"] { max-width: none; }
   button { width: 100%; }
+  /* 代码块复制按钮不跟随移动端按钮撑满整行，避免挤压语言标签。 */
+  .code-block__bar { gap: 10px; padding-inline: 10px; }
+  .code-copy { width: auto; min-height: 44px; }
   .fact-list { grid-template-columns: 1fr; }
   .detail-line { font-size: 13px; }
 }
@@ -585,7 +598,7 @@ article > h2 { margin-top: 28px; }
 .article-hero-card__media,
 .doc-hero__media { display: block; width: 100%; height: auto; max-height: 260px; object-fit: cover; border-radius: 10px; }
 
-/* 标题图片背景：只给标题所在的卡片区域铺图，分割线以下仍是普通卡面。 */
+/* 标题图片背景：真实 img 按原比例撑起卡片，文字层叠在图上；CSS 背景只作加载兜底。 */
 .article-hero-card__title-bg,
 .doc-hero__title-bg,
 .article-section-card__title-bg,
@@ -594,31 +607,42 @@ article > h2 { margin-top: 28px; }
 .card-head--title-bg {
   position: relative;
   isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  margin: calc(var(--card-pad-y) * -1) calc(var(--card-pad-x) * -1) 10px;
+  background-color: var(--badge-bg);
+  background-image: var(--hero-image-url);
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+  border-radius: calc(var(--radius) - 1px);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 1px 10px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.title-bg__image {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.title-bg__content {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
   gap: 6px;
-  margin: calc(var(--card-pad-y) * -1) calc(var(--card-pad-x) * -1) 10px;
+  min-height: inherit;
   padding: var(--card-pad-y) var(--card-pad-x);
-  background-image: var(--hero-image-url);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
-  border-radius: calc(var(--radius) - 1px);
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 1px 10px rgba(0, 0, 0, 0.4);
   overflow-wrap: anywhere;
-}
-/* 文字节点显式抬升到背景上层，避免后续通用卡样式改变层叠上下文。 */
-.article-hero-card__title-bg > *,
-.doc-hero__title-bg > *,
-.article-section-card__title-bg > *,
-.article-subcard__title-bg > *,
-.content-card__title-bg > *,
-.card-head--title-bg > * {
-  position: relative;
-  z-index: 1;
 }
 .article-hero-card__title-bg a,
 .doc-hero__title-bg a,
