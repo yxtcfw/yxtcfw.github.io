@@ -10,6 +10,7 @@ const DIST_ROOT = path.join(PROJECT_ROOT, 'dist');
 const SKIP_NAMES = new Set(['site.config.json']);
 const RESERVED_REL = new Set([
   'index.html',
+  '404.html',
   'sitemap.xml',
   'robots.txt',
 ]);

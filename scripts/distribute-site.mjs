@@ -165,6 +165,7 @@ function rewriteInPlace(target, siteId) {
 function verify(target, site, siteId) {
   const requiredFiles = [
     'index.html',
+    '404.html',
     'h5/flowcard.html',
     'h5/menu.json',
     'sitemap.xml',

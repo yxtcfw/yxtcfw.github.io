@@ -45,7 +45,7 @@ jobs:
               distributed += 1;
               continue;
             }
-            const required = ["index.html", "sitemap.xml", "robots.txt", "CNAME", ".nojekyll"];
+            const required = ["index.html", "404.html", "sitemap.xml", "robots.txt", "CNAME", ".nojekyll"];
             for (const rel of required) {
               const file = `dist/${rel}`;
               if (!fs.existsSync(file)) throw new Error(`根站产物缺失：${file}`);

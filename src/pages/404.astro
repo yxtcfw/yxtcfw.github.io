@@ -1,0 +1,35 @@
+---
+// GitHub Pages 自定义 404 页。
+// 使用无站点框架的 BaseLayout：统一站点输出 dist/404.html，
+// 子站分发时 dist/404.html 会被注入 dist/<id>/404.html 并把 /<id>/ 链接改写为 /。
+// 页面不索引、不输出 canonical，避免分发后域名与路径口径不一致。
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="页面未找到"
+  description="访问的页面不存在或已移动，可从首页或文章入口继续浏览。"
+  noindex
+  chrome={false}
+>
+  <section class="doc-hero notfound" aria-labelledby="notfound-title">
+    <p class="notfound__code" aria-hidden="true">404</p>
+    <h1 id="notfound-title">页面未找到</h1>
+    <p class="doc-hero__summary">
+      你访问的页面可能已移动、更名，或链接有误。可以从下面的入口继续浏览。
+    </p>
+  </section>
+
+  <div class="doc-next-grid" aria-label="404 页面导航">
+    <a class="doc-next-card" href="/">
+      <span class="doc-next-card__label">返回</span>
+      <span class="doc-next-card__title">站点首页</span>
+      <span class="doc-next-card__note">查看站点介绍与主要入口</span>
+    </a>
+    <a class="doc-next-card" href="/hk/districe/">
+      <span class="doc-next-card__label">继续浏览</span>
+      <span class="doc-next-card__title">文章列表</span>
+      <span class="doc-next-card__note">查看已整理的套餐测评与办理攻略</span>
+    </a>
+  </div>
+</BaseLayout>

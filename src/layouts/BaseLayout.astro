@@ -15,12 +15,19 @@ import {
 const {
   title,
   description = '',
-}: { title: string; description?: string } = Astro.props;
+  noindex = false,
+  chrome = true,
+}: {
+  title: string;
+  description?: string;
+  noindex?: boolean;
+  chrome?: boolean;
+} = Astro.props;
 
 const pathname = Astro.url.pathname;
 const site = getSiteConfigForPath(pathname);
 const resolvedUrl = resolveSiteUrl(process.env, site);
-const canonical = isSiteUrlConfigured(resolvedUrl)
+const canonical = !noindex && isSiteUrlConfigured(resolvedUrl)
   ? new URL(pathname, siteOrigin(resolvedUrl)).href
   : '';
 const pageDescription = description || site.description;
@@ -42,6 +49,7 @@ const brandExternal = isExternalNavItem(brand);
     <link rel="manifest" href="/site.webmanifest" />
     <title>{title}</title>
     <meta name="description" content={pageDescription} />
+    {noindex && <meta name="robots" content="noindex,nofollow" />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
     <meta property="og:locale" content="zh_CN" />
@@ -51,7 +59,8 @@ const brandExternal = isExternalNavItem(brand);
     {canonical && <meta property="og:url" content={canonical} />}
   </head>
   <body>
-    <a class="skip-link" href="#main">跳到主要内容</a>
+    {chrome && <a class="skip-link" href="#main">跳到主要内容</a>}
+    {chrome && (
     <header class="topbar">
       <div class="topbar__inner">
         <a
@@ -74,9 +83,11 @@ const brandExternal = isExternalNavItem(brand);
         </nav>
       </div>
     </header>
+    )}
     <main id="main" class="doc-page">
       <slot />
     </main>
+    {chrome && (
     <footer>
       <span>{footer.text}</span>
       {footer.links.map((item) => {
@@ -89,6 +100,7 @@ const brandExternal = isExternalNavItem(brand);
         );
       })}
     </footer>
+    )}
     <script is:inline>
       (() => {
         const timers = new WeakMap();

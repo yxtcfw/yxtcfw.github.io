@@ -9,6 +9,7 @@
 ## 目录与真源
 
 - `content/index.md`：根站首页，构建为 `dist/index.html`。
+- `src/pages/404.astro`：GitHub Pages 自定义 404 页，构建为 `dist/404.html`；子站分发时注入 `dist/<id>/404.html` 并重写站内链接。该页不索引、不输出 canonical。
 - `content/site.config.json`：根站配置真源（名称、URL、仓库、分支、域名、菜单、页脚），发布产物为 `dist/`。
 - `content/CNAME`：根站域名真源，构建时原样复制到 `dist/CNAME`。
 - `content/<id>/site.config.json`：子站配置真源（名称、菜单、域名、目标仓库、分支、页脚），发布产物为 `dist/<id>/`。
@@ -27,6 +28,7 @@ npm run dev
 - `http://127.0.0.1:4321/`：统一站点首页，来自 `content/index.md`。
 - `http://127.0.0.1:4321/hk/`：hk 分发单元首页，来自 `content/hk/index.md`。
 - `http://127.0.0.1:4321/hk/h5/flowcard.html`：静态 H5，不参与 Markdown 构建。
+- `http://127.0.0.1:4321/404`：自定义 404 页预览，构建后为 `dist/404.html`。
 - `content/` 下其他可发布静态文件（如 `CNAME`、图片、JSON）也按同名路径直出；`.md`、`site.config.json`、隐藏/下划线文件与构建保留路径不直出。
 - 也可指定 `--host` / `--port`；热更新由 Astro/Vite 原生 HMR 提供。
 
@@ -40,7 +42,7 @@ bash scripts/publish-site.sh hk yxtcfw/hk gh-pages
 ```
 
 - `scripts/discover-sites.mjs`：扫描 `content/site.config.json` 与 `content/*/site.config.json`，输出发布矩阵；每项含 `outDir`、`distribute`、`publishMode`。根站 `distribute=false`（直接发布 `dist/`），子站 `distribute=true`（发布 `dist/<id>/`）。
-- `scripts/build-all.mjs`：执行一次 Astro 构建，再复制 `content/` 下的非 md 静态资源。
+- `scripts/build-all.mjs`：执行一次 Astro 构建，再复制 `content/` 下的非 md 静态资源；`404.html` 与 `index.html` 等同属生成产物保留路径，禁止静态资源占用。
 - `scripts/distribute-site.mjs <id>`：只对 `distribute=true` 的子站使用。**原地**改造 `dist/<id>/`：注入共享静态资源（`_astro/` 与根文件），把 `/<id>/` 前缀重写为仓库根路径，生成该分发单元的 sitemap / robots，并校验无 H5 入索引。不产生 `publish/` 中间目录；重新 `npm run build` 即恢复统一站点。
 - `scripts/publish-site.sh <id> <owner/repo> <branch>`：把原地分发后的子站 `dist/<id>/` 以覆盖式发布到目标仓库分支。Token 来自 `GIT_REMOTE_TOKEN` / `SITE_PAT`，无 Token 时使用本地 SSH。
 - `.github/workflows/publish-sites.yml`：push main 后发现所有站点 → 构建一次 → 根站用同仓 `GITHUB_TOKEN` 覆盖发布 `dist/` 到 `gh-pages`，子站矩阵原地分发后用 `SITE_PAT` 覆盖发布 `dist/<id>/` 到 `gh-pages`。
