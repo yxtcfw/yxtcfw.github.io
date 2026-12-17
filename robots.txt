@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hk.yxtcfw.cn/sitemap.xml

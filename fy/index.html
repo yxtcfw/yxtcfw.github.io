@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><title>宇轩同创 · 宇轩同创</title><meta name="description" content="号卡同创助手汇集多家正规办卡平台与套餐参数，提供流量卡推荐、流量卡怎么选攻略、资费口径核对与官方办理入口；同时为零基础代理准备流量卡代理注册、推广教程与选卡助手，帮你少踩坑、更高效地上手。"><meta property="og:type" content="website"><meta property="og:site_name" content="宇轩同创"><meta property="og:locale" content="zh_CN"><meta property="og:title" content="宇轩同创 · 宇轩同创"><meta property="og:description" content="号卡同创助手汇集多家正规办卡平台与套餐参数，提供流量卡推荐、流量卡怎么选攻略、资费口径核对与官方办理入口；同时为零基础代理准备流量卡代理注册、推广教程与选卡助手，帮你少踩坑、更高效地上手。"><link rel="canonical" href="https://hk.yxtcfw.cn/fy/"><meta property="og:url" content="https://hk.yxtcfw.cn/fy/"><link rel="stylesheet" href="/_astro/_slug_.B465PT-j.css"></head> <body> <a class="skip-link" href="#main">跳到主要内容</a> <header class="topbar"> <div class="topbar__inner"> <a class="brand" href="/">宇轩同创</a> <nav aria-label="主导航"> <a href="/hk/districe/"></a> </nav> </div> </header> <main id="main" class="doc-page">  <nav class="breadcrumbs" aria-label="面包屑"> <a href="/">首页</a>  <span aria-hidden="true"> / </span> <span aria-current="page">宇轩同创</span> </nav><div class="article-prose list-prose"><nav class="article-toc" aria-label="文章目录"><span class="article-toc__label">目录</span><a href="#代码块测试">01 代码块测</a></nav><div class="article-card-grid"><section class="article-section-card article-section-card--prose"><h2 id="代码块测试">代码块测试</h2>
+<div class="code-block"><div class="code-block__bar"><span class="code-block__lang">提示词</span><button class="code-copy" type="button" title="点击复制代码" aria-label="复制代码" aria-live="polite">复制</button></div><pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="js"><code><span class="line"><span style="color:#E1E4E8">yyy</span></span></code></pre></div>
+</section><div class="kb-list-slot" data-kb-list-slot="lists" data-kb-list-collection="fy"><section class="doc-card-grid" aria-label="合集列表"></section></div></div></div>  </main> <footer> <span></span>  </footer> <script>
+      (() => {
+        const timers = new WeakMap();
+
+        function feedback(button, text, state) {
+          button.textContent = text;
+          if (state) button.dataset.state = state;
+          else delete button.dataset.state;
+          clearTimeout(timers.get(button));
+          timers.set(button, window.setTimeout(() => {
+            button.textContent = '复制';
+            delete button.dataset.state;
+          }, 1600));
+        }
+
+        function codeText(pre) {
+          const code = pre.querySelector('code');
+          const lines = code ? code.querySelectorAll('.line') : [];
+          if (lines.length) {
+            return Array.from(lines, (line) => line.textContent).join('\n').replace(/\n$/, '');
+          }
+          return String((code || pre).textContent || '').replace(/\n$/, '');
+        }
+
+        async function writeClipboard(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+          area.remove();
+          return ok;
+        }
+
+        document.addEventListener('click', async (event) => {
+          const button = event.target.closest('.code-copy');
+          if (!button) return;
+          const pre = button.closest('.code-block')?.querySelector('pre');
+          if (!pre) return;
+          try {
+            const ok = await writeClipboard(codeText(pre));
+            feedback(button, ok ? '已复制' : '复制失败', ok ? 'copied' : 'error');
+          } catch (_) {
+            feedback(button, '复制失败', 'error');
+          }
+        });
+      })();
+    </script> </body> </html>

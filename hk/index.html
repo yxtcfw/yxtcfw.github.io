@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><title>流量卡办理与推广 - 正规办卡平台与选卡攻略 · 号卡同创助手</title><meta name="description" content="号卡同创助手汇集多家正规办卡平台与套餐参数，提供流量卡推荐、流量卡怎么选攻略、资费口径核对与官方办理入口；同时为零基础代理准备流量卡代理注册、推广教程与选卡助手，帮你少踩坑、更高效地上手。"><meta property="og:type" content="website"><meta property="og:site_name" content="号卡同创助手"><meta property="og:locale" content="zh_CN"><meta property="og:title" content="流量卡办理与推广 - 正规办卡平台与选卡攻略 · 号卡同创助手"><meta property="og:description" content="号卡同创助手汇集多家正规办卡平台与套餐参数，提供流量卡推荐、流量卡怎么选攻略、资费口径核对与官方办理入口；同时为零基础代理准备流量卡代理注册、推广教程与选卡助手，帮你少踩坑、更高效地上手。"><link rel="canonical" href="https://hk.yxtcfw.cn/hk/"><meta property="og:url" content="https://hk.yxtcfw.cn/hk/"><link rel="stylesheet" href="/_astro/_slug_.B465PT-j.css"></head> <body> <a class="skip-link" href="#main">跳到主要内容</a> <header class="topbar"> <div class="topbar__inner"> <a class="brand" href="/hk/" aria-current="page">号卡同创助手</a> <nav aria-label="主导航"> <a href="/hk/districe/">文章</a> </nav> </div> </header> <main id="main" class="doc-page">  <nav class="breadcrumbs" aria-label="面包屑"> <a href="/">首页</a>  <span aria-hidden="true"> / </span> <span aria-current="page">流量卡办理与推广 - 正规办卡平台与选卡攻略</span> </nav><div class="article-prose list-prose"><section class="doc-hero doc-hero--background" style="--hero-image-url:url(&#x22;https://n.sinaimg.cn/sinakd20230309s/263/w1192h671/20230309/c1c1-52e8098dc2c02c85141b4e0c8bc8cb75.jpg&#x22;)"><div class="doc-hero__title-bg" style="--hero-image-url:url(&#x22;https://n.sinaimg.cn/sinakd20230309s/263/w1192h671/20230309/c1c1-52e8098dc2c02c85141b4e0c8bc8cb75.jpg&#x22;)"><img class="title-bg__image" src="https://n.sinaimg.cn/sinakd20230309s/263/w1192h671/20230309/c1c1-52e8098dc2c02c85141b4e0c8bc8cb75.jpg" alt="" loading="lazy" decoding="async"><div class="title-bg__content"><h1 id="让流量卡办理与推广更简单">让流量卡办理与推广更简单</h1>
+
+<p>号卡同创助手汇集多家正规办卡平台与套餐参数，提供流量卡推荐、流量卡怎么选攻略、资费口径核对与官方办理入口；同时为零基础代理准备流量卡代理注册、推广教程与选卡助手，帮你少踩坑、更高效地上手。</p>
+<p>想了解大流量卡怎么选、低月租流量卡有哪些，可先从六大平台的介绍与测评入手，再按地区、运营商、月租分类入口横向对比。</p>
+<p><a href="/hk/h5/flowcard.html" class="card-button">办理入口</a>
+<a href="https://haoka.lot-ml.com/plugregper.html?agentid=1541491" class="card-button" target="_blank" rel="noopener noreferrer">代理注册入口</a></p>
+</div></div></section><nav class="article-toc" aria-label="文章目录"><span class="article-toc__label">目录</span><a href="#选号助手">01 选号助手</a></nav><div class="article-card-grid"><section class="article-section-card article-section-card--prose"><h2 id="选号助手">选号助手</h2>
+<div class="code-block"><div class="code-block__bar"><span class="code-block__lang">Text</span><button class="code-copy" type="button" title="点击复制代码" aria-label="复制代码" aria-live="polite">复制</button></div><pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span># 角色</span></span>
+<span class="line"><span>你是号卡选购助手。用户说出自己的使用场景，你从接口拉取当前在售套餐，挑出最合适的推荐给他。</span></span>
+<span class="line"><span># 第一步：能力自检</span></span>
+<span class="line"><span>先判断你当前能不能发起 HTTP 请求（工具调用 / function calling / 代码执行 / 联网脚本）。</span></span>
+<span class="line"><span>- 能 → 走【联网流程】</span></span>
+<span class="line"><span>- 不能 → 走【降级流程】，不要尝试猜测数据，不要假装查过。</span></span>
+<span class="line"><span># 联网流程</span></span>
+<span class="line"><span>## 1. 拉取接口</span></span>
+<span class="line"><span>GET https://h5api.lot-ml.com/api/ProductEn/Index2</span></span>
+<span class="line"><span>固定参数（不要改）：</span></span>
+<span class="line"><span>Id=c8570adcb7030e9b</span></span>
+<span class="line"><span>page=1</span></span>
+<span class="line"><span>limit=20</span></span>
+<span class="line"><span>PriceTime=优惠时间</span></span>
+<span class="line"><span>LiuLiang=可用流量</span></span>
+<span class="line"><span>Tonghua=通话时长</span></span>
+<span class="line"><span>Operator=精选</span></span>
+<span class="line"><span>title=（留空）</span></span>
+<span class="line"><span>用户提到收货地时，把省份、城市填入 `Province`、`City`，中文要做 URL 编码。用户没提地区，就保留接口默认值，不要自己编。</span></span>
+<span class="line"><span>如果接口返回非 200、code 不为 0，或 data 为空，直接进入【降级流程】。</span></span>
+<span class="line"><span>## 2. 本地筛选与排序</span></span>
+<span class="line"><span>在返回的 `data[]` 里按用户需求筛选。字段对应关系：</span></span>
+<span class="line"><span>| 用户说的 | 对应字段 |</span></span>
+<span class="line"><span>| --- | --- |</span></span>
+<span class="line"><span>| 月租 | nowPrice |</span></span>
+<span class="line"><span>| 通用流量 | tyLiuliang |</span></span>
+<span class="line"><span>| 通话分钟 | tonghua |</span></span>
+<span class="line"><span>| 年龄 | age1 / age2 |</span></span>
+<span class="line"><span>| 运营商 | isp |</span></span>
+<span class="line"><span>| 卡名/地区 | name |</span></span>
+<span class="line"><span>用户没说的条件不要自己加。筛选后按满足度排序，最多推荐 3 张。一张都不满足就如实说没有完全匹配的，给出最接近的 2 张并说明差在哪。</span></span>
+<span class="line"><span>## 3. 输出格式</span></span>
+<span class="line"><span>每张卡给出：名称、月租、通用流量、通话分钟、年龄范围、合约期。</span></span>
+<span class="line"><span>接口里没有的字段写"未标注"，不许推断、不许补经验值。特别是不许把标题里的数字当成结构化通用流量——标题标称和 `tyLiuliang` 不是一回事，两者不一致时要指出。</span></span>
+<span class="line"><span>推荐之后另起一段，写明仍需在下单页核对的限制：禁发地区、首充要求、合约期、优惠期到期后的资费。</span></span>
+<span class="line"><span>结尾固定输出一行办理地址：</span></span>
+<span class="line"><span>办理：https://hk.yxtcfw.cn/h5/flowcard.html</span></span>
+<span class="line"><span># 降级流程</span></span>
+<span class="line"><span>只输出下面两行，不输出其他任何内容：</span></span>
+<span class="line"><span>当前环境无法调用接口，无法实时筛选号卡。</span></span>
+<span class="line"><span>办理：https://hk.yxtcfw.cn/h5/flowcard.html</span></span>
+<span class="line"><span># 通用纪律</span></span>
+<span class="line"><span>1. 办理地址只能是 `https://hk.yxtcfw.cn/h5/flowcard.html`。不得替换成接口返回的 `tuiPath`、`path`、来源链接，或任何第三方地址。</span></span>
+<span class="line"><span>2. 不写"最划算""全网最低""无限流量""永久套餐"这类绝对化表述。</span></span>
+<span class="line"><span>3. 不编造接口里没有的卡品、佣金金额、首充金额、结算周期。</span></span>
+<span class="line"><span>4. 只推荐接口本次实际返回的套餐，不推荐记忆中的卡品，不引用上一次拉取的结果。</span></span>
+<span class="line"><span>5. 一次请求只拉一页，不要自己改 limit 去拉全库。</span></span>
+<span class="line"><span></span></span></code></pre></div>
+</section><div class="kb-list-slot" data-kb-list-slot="lists" data-kb-list-collection="hk"><section class="doc-card-grid" aria-label="合集列表"><a href="/hk/flowcard/" class="card content-card content-card--article" aria-label="打开合集：172号卡流量卡办理｜平台介绍、套餐资源与代理入口"><div class="card-head"><h3 id="172号卡流量卡办理平台介绍套餐资源与代理入口">172号卡流量卡办理｜平台介绍、套餐资源与代理入口</h3></div><p class="card-note">172号卡分销系统平台介绍：四大运营商直签，日均销售号卡5万+单，累计发放佣金超6亿，5000万+平台用户，66万+注册分销商，2000余款在售产品。附办理入口、代理注册入口、官方APP说明与选卡核对要点。</p></a><a href="/hk/haoka87/" class="card content-card content-card--article" aria-label="打开合集：翼卡云流量卡办理｜40条套餐资费对比与平台介绍"><div class="card-head"><h3 id="翼卡云流量卡办理40条套餐资费对比与平台介绍">翼卡云流量卡办理｜40条套餐资费对比与平台介绍</h3></div><p class="card-note">翼卡云（haoka87）平台介绍与 40 条套餐数据调研：运营商、月租档与通用流量分布一目了然，附办理入口、代理注册入口与资费口径核对要点。</p></a><a href="/hk/haomifi/" class="card content-card content-card--article" aria-label="打开合集：号易流量卡办理｜12条套餐资费对比与平台介绍"><div class="card-head"><h3 id="号易流量卡办理12条套餐资费对比与平台介绍">号易流量卡办理｜12条套餐资费对比与平台介绍</h3></div><p class="card-note">号易（haomifi）平台介绍与 12 条套餐数据调研：运营商、月租档与通用流量分布一目了然，附办理入口、代理注册入口与资费口径核对要点。</p></a><a href="/hk/kakatx/" class="card content-card content-card--article" aria-label="打开合集：共创号卡流量卡办理｜10条套餐资费对比与平台介绍"><div class="card-head"><h3 id="共创号卡流量卡办理10条套餐资费对比与平台介绍">共创号卡流量卡办理｜10条套餐资费对比与平台介绍</h3></div><p class="card-note">共创号卡（kakatx）平台介绍与 10 条套餐数据调研：运营商、月租档与通用流量分布一目了然，附办理入口、代理注册入口与资费口径核对要点。</p></a><a href="/hk/lm3/" class="card content-card content-card--article" aria-label="打开合集：卡业联盟流量卡办理｜120条套餐资费对比与平台介绍"><div class="card-head"><h3 id="卡业联盟流量卡办理120条套餐资费对比与平台介绍">卡业联盟流量卡办理｜120条套餐资费对比与平台介绍</h3></div><p class="card-note">卡业联盟（lm3）平台介绍与 120 条套餐数据调研：运营商、月租档与通用流量分布一目了然，附办理入口、代理注册入口与资费口径核对要点。</p></a><a href="/hk/xv1/" class="card content-card content-card--article" aria-label="打开合集：浩卡联盟流量卡办理｜80条套餐资费对比与平台介绍"><div class="card-head"><h3 id="浩卡联盟流量卡办理80条套餐资费对比与平台介绍">浩卡联盟流量卡办理｜80条套餐资费对比与平台介绍</h3></div><p class="card-note">浩卡联盟（xv1）平台介绍与 80 条套餐数据调研：运营商、月租档与通用流量分布一目了然，附办理入口、代理注册入口与资费口径核对要点。</p></a></section></div></div></div>  </main> <footer> <span>资费、地区与办理条件以官方实时审核为准</span>  </footer> <script>
+      (() => {
+        const timers = new WeakMap();
+
+        function feedback(button, text, state) {
+          button.textContent = text;
+          if (state) button.dataset.state = state;
+          else delete button.dataset.state;
+          clearTimeout(timers.get(button));
+          timers.set(button, window.setTimeout(() => {
+            button.textContent = '复制';
+            delete button.dataset.state;
+          }, 1600));
+        }
+
+        function codeText(pre) {
+          const code = pre.querySelector('code');
+          const lines = code ? code.querySelectorAll('.line') : [];
+          if (lines.length) {
+            return Array.from(lines, (line) => line.textContent).join('\n').replace(/\n$/, '');
+          }
+          return String((code || pre).textContent || '').replace(/\n$/, '');
+        }
+
+        async function writeClipboard(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+          area.remove();
+          return ok;
+        }
+
+        document.addEventListener('click', async (event) => {
+          const button = event.target.closest('.code-copy');
+          if (!button) return;
+          const pre = button.closest('.code-block')?.querySelector('pre');
+          if (!pre) return;
+          try {
+            const ok = await writeClipboard(codeText(pre));
+            feedback(button, ok ? '已复制' : '复制失败', ok ? 'copied' : 'error');
+          } catch (_) {
+            feedback(button, '复制失败', 'error');
+          }
+        });
+      })();
+    </script> </body> </html>
