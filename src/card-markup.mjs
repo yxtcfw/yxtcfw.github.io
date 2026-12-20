@@ -86,7 +86,7 @@ export function withTitleBackground(properties = {}, parsed = null, className = 
 export function titleBackgroundImageNode(parsed) {
   if (!hasTitleBackground(parsed)) return null;
   return element('img', {
-    className: ['title-bg__image'],
+    className: ['title-bg__image', 'kb-title-bg-image'],
     src: parsed.background.src,
     alt: '',
     loading: 'lazy',
@@ -95,7 +95,7 @@ export function titleBackgroundImageNode(parsed) {
 }
 
 export function titleBackgroundContentNode(children = []) {
-  return element('div', { className: ['title-bg__content'] }, children);
+  return element('div', { className: ['title-bg__content', 'kb-title-bg-content'] }, children);
 }
 
 function stripHeading(source) {
@@ -404,7 +404,7 @@ export function cardMarkupNodes(value) {
     if (isSafeUrl(href)) {
       output.push(element('a', {
         href: String(href),
-        className: ['card-button'],
+        className: ['card-button', 'kb-card-button'],
       }, [textNode(label)]));
     } else {
       output.push(textNode(label));
@@ -434,6 +434,7 @@ function addButtonClass(node) {
     ? [...node.properties.className]
     : String(node.properties?.className ?? '').split(/\s+/).filter(Boolean);
   if (!classes.includes('card-button')) classes.push('card-button');
+  if (!classes.includes('kb-card-button')) classes.push('kb-card-button');
   node.properties = { ...(node.properties ?? {}), className: classes };
   return node;
 }
@@ -509,7 +510,7 @@ export function transformCardMarkup(nodes = []) {
 
 export function cardMediaNode(parsed, id = '') {
   const image = parsed?.kind === 'image' || parsed?.kind === 'linkedImage' ? parsed : null;
-  const properties = { className: ['card-media'] };
+  const properties = { className: ['card-media', 'kb-card-media', 'kb-no-arrow'] };
   if (id) properties.id = id;
   return element('div', properties, [
     element('img', {

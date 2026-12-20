@@ -18,7 +18,7 @@ function runStep(label, script, args = []) {
 }
 
 function main() {
-  const astroCli = path.join(PROJECT_ROOT, 'node_modules', 'astro', 'astro.js');
+  const astroCli = path.join(PROJECT_ROOT, 'node_modules', 'astro', 'bin', 'astro.mjs');
 
   runStep('Astro 单次构建 content/ -> dist/', astroCli, ['build']);
   runStep('复制非 md 静态资源', path.join(PROJECT_ROOT, 'scripts', 'copy-static-assets.mjs'));

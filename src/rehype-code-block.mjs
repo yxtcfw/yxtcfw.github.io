@@ -130,10 +130,10 @@ function languageLabel(pre) {
 function decorate(pre) {
   const customLabel = extractCustomLabel(pre);
   const label = customLabel || languageLabel(pre);
-  const bar = element('div', { className: ['code-block__bar'] }, [
-    element('span', { className: ['code-block__lang'] }, [textNode(label)]),
+  const bar = element('div', { className: ['code-block__bar', 'kb-code-bar'] }, [
+    element('span', { className: ['code-block__lang', 'kb-code-lang'] }, [textNode(label)]),
     element('button', {
-      className: ['code-copy'],
+      className: ['code-copy', 'kb-code-copy'],
       type: 'button',
       title: '点击复制代码',
       ariaLabel: '复制代码',
@@ -141,7 +141,7 @@ function decorate(pre) {
     }, [textNode('复制')]),
   ]);
 
-  return element('div', { className: ['code-block'] }, [bar, pre]);
+  return element('div', { className: ['code-block', 'kb-code-block'] }, [bar, pre]);
 }
 
 function visit(node, parent = null) {

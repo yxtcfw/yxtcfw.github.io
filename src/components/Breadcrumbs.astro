@@ -2,7 +2,7 @@
 const { items = [] } = Astro.props;
 ---
 
-<nav class="breadcrumbs" aria-label="面包屑">
+<nav class="breadcrumbs kb-breadcrumbs" aria-label="面包屑">
   {items.length === 0
     ? <span aria-current="page">首页</span>
     : <a href="/">首页</a>}

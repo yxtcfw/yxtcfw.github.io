@@ -28,12 +28,12 @@ const classes = contentCardClasses({ kind, className });
   aria-label={ariaLabel || title || undefined}
   {...rest}
 >
-  <div class="card-head">
+  <div class="card-head kb-card-head">
     <h3>{title}</h3>
-    {badge && <span class="badge">{badge}</span>}
+    {badge && <span class="badge kb-badge">{badge}</span>}
   </div>
-  {summary && <p class="card-note">{summary}</p>}
-  <div class="card-foot">
+  {summary && <p class="card-note kb-card-note">{summary}</p>}
+  <div class="card-foot kb-card-foot">
     <span>{footText.primary}</span>
     <span>{footText.secondary}</span>
   </div>

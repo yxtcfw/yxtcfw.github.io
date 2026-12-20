@@ -1,0 +1,648 @@
+---
+// 对话卡：每个内容页固定为首卡，排在正文卡片之前。
+// 视觉与交互按「完整 AI 对话流」组织：用户提问气泡在右、助手回复气泡在左，
+// 助手回复先显示「正在思考」占位，再逐条输出命中条目；历史对话向上累积，可滚动。
+// 开场就是一条真实的助手消息气泡：自然欢迎语 + 本页导览 + 快捷入口，全部是气泡内
+// 分行文字链接，模拟 AI 开场回复；输入框沉底，没有居中空状态或胶囊分组。
+// 预选条目来自当前页 front matter 的 chatPresets，「本页导览」只取当前页 H2 锚点，
+// 两者构建期静态渲染为气泡内文字链接，不进入搜索索引；搜索结果同为单行文字链接。
+// 搜索框懒加载 /search-index.json（构建期生成、分发时按站点裁剪）。每条回复
+// 点击跳转到目标页对应锚点。后期接真实 AI：只需替换脚本里的 requestAssistantReply()，
+// 它遵循 Promise<Result[]> 契约，其余渲染逻辑无需改动。
+// 无障碍：助手回复区 aria-live="polite" 播报逐条结果，思考占位 role="status"；
+// 失败时助手气泡显示感叹号 + 重试按钮（?kbfail=1 可模拟失败用于验收）；
+// 历史累积后向上回看会出现「跳到最新」按钮，新消息在底部时自动跟随、回看时不拽回。
+// 清空 / Escape / 点击外部后恢复开场助手气泡。
+// 助手气泡直接采用导出图的科幻 HUD 视觉：半透明深色网格底、荧光边框/角标、扫描线、
+// SYSTEM PROMPT 顶栏；气泡头部标签与站点名一致。用户提问气泡仍保持右侧蓝色，区分角色。
+// 每条助手气泡头部带「存图」按钮，点击把当前气泡内容渲染为 1280×720 科幻 HUD PNG，
+// 供短剧/视频画中画使用；渲染逻辑在 src/chat-export-image.mjs。
+import { parseChatPresets } from '../content-routes.mjs';
+import { getContentSections } from '../content-sections.mjs';
+import { getSiteConfigForPath } from '../site.config.mjs';
+
+const { route } = Astro.props;
+// 卡片名称与站点名称共用真源 content/<id>/site.config.json，分发后无需重写。
+const siteName = String(getSiteConfigForPath(Astro.url.pathname)?.name || '').trim() || '站点导航助手';
+const configured = parseChatPresets(route.meta);
+// 本页导览只收 H2：H1 是页面标题（已是 hero 卡），H3 过于细碎，均不入导览。
+const pageSections = getContentSections(route).filter((section) => section.level === 2);
+const items = configured.length ? configured : [
+  { label: '平台介绍', href: '/hk/flowcard/', note: '172号卡平台与套餐资源' },
+  { label: '套餐测评', href: '/hk/flowcard/overview/', note: '60条套餐横向比较' },
+  { label: '办理入口', href: '/hk/h5/flowcard.html', note: '172号卡官方办理' },
+];
+---
+
+<section class="chat-dialog-card kb-chat-card" aria-label={`${siteName}对话卡`} data-chat-site-name={siteName}>
+  <div class="chat-dialog-card__inner kb-chat-inner">
+    <div class="chat-dialog-card__head kb-chat-head">
+      <span class="chat-dialog-card__avatar kb-chat-avatar" aria-hidden="true">✦</span>
+      <span class="chat-dialog-card__title kb-chat-title">{siteName}</span>
+      <span class="chat-dialog-card__hint kb-chat-hint">站点导航助手</span>
+    </div>
+
+    <div class="chat-dialog-card__stream kb-chat-stream">
+      <div class="chat-dialog-card__list kb-chat-list" id="kb-chat-list" aria-label="对话记录" aria-live="polite" aria-relevant="additions text">
+        <div class="kb-chat-row kb-chat-row-assistant" data-chat-welcome>
+          <div class="kb-chat-bubble kb-chat-bubble-assistant">
+            <div class="kb-chat-hud-topline">
+              <span>SYSTEM // PROMPT</span>
+              <span class="kb-chat-hud-time" data-chat-hud-time></span>
+            </div>
+            <div class="kb-chat-reply-head">
+              <span class="kb-chat-reply-avatar" aria-hidden="true">✦</span>
+              <span class="kb-chat-reply-label">{siteName}</span>
+              <button class="kb-chat-save-image" type="button" data-chat-save-image aria-label="保存为科幻系统提示图片" title="保存为科幻系统提示图片">存图</button>
+            </div>
+            <p class="kb-chat-welcome-text">你好，我可以帮你检索全站内容，也能直接跳到本文章节。先看看这些：</p>
+            <div class="kb-chat-reply-items">
+              {pageSections.length ? (
+                <div class="kb-chat-welcome-group">
+                  <span class="kb-chat-welcome-label">本页导览</span>
+                  {pageSections.slice(0, 3).map((section) => (
+                    <a class="kb-chat-welcome-link" href={`#${section.id}`}>{section.title}</a>
+                  ))}
+                </div>
+              ) : null}
+              <div class="kb-chat-welcome-group">
+                <span class="kb-chat-welcome-label">快捷入口</span>
+                {items.slice(0, 3).map((item) => (
+                  <a class="kb-chat-welcome-link" href={item.href}>{item.label}</a>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="chat-dialog-card__jump kb-chat-jump" type="button" aria-label="跳到最新消息" hidden>
+        <span aria-hidden="true">↓</span>
+        <span>跳到最新</span>
+      </button>
+    </div>
+
+    <div class="chat-dialog-card__search kb-chat-search">
+      <div class="chat-dialog-card__composer kb-chat-composer">
+        <label class="visually-hidden sr-only" for="kb-chat-search-input">向助手提问</label>
+        <input
+          id="kb-chat-search-input"
+          type="search"
+          placeholder="搜索页面、平台或办理入口"
+          autocomplete="off"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="kb-chat-list"
+          aria-autocomplete="list"
+        />
+        <button class="chat-dialog-card__send kb-chat-send" type="button" title="发送并搜索" aria-label="发送并搜索">↑</button>
+      </div>
+    </div>
+
+    <p class="chat-dialog-card__foot kb-chat-foot">结果来自站内目录 · 不生成新答案</p>
+  </div>
+</section>
+
+<script>
+  import { downloadAssistantBubbleImage } from '../chat-export-image.mjs';
+
+  const boot = () => {
+    const input = document.getElementById('kb-chat-search-input');
+    const list = document.getElementById('kb-chat-list');
+    const jump = document.querySelector('.chat-dialog-card__jump');
+    if (!input || !list) return;
+    const siteName = list.closest('.chat-dialog-card')?.dataset.chatSiteName || '站点助手';
+
+    // 与导出图一致的 HUD 时间戳：开场气泡构建期留空，运行时补齐；动态回复创建时直接写入。
+    function hudTime() {
+      const now = new Date();
+      const pad = (value) => String(value).padStart(2, '0');
+      return `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+    function stampHudTimes(root = document) {
+      root.querySelectorAll('[data-chat-hud-time]').forEach((el) => {
+        if (!el.textContent.trim()) el.textContent = hudTime();
+      });
+    }
+    stampHudTimes();
+
+    // 软键盘适配：iOS Safari 的 dvh 不随键盘收缩，改用 visualViewport 高度驱动卡片，
+    // 让沉底输入框始终位于可视区；键盘收起时 vv.height 恢复，卡片随之还原。
+    // 顶栏显隐仍用 window.scrollY（键盘弹出不应误触发顶栏）。
+    const vv = window.visualViewport;
+    if (vv) {
+      const syncViewport = () => {
+        document.documentElement.style.setProperty('--kb-vh', `${Math.round(vv.height)}px`);
+      };
+      syncViewport();
+      vv.addEventListener('resize', syncViewport);
+      vv.addEventListener('scroll', syncViewport);
+    }
+
+    // 构建期渲染的开场助手消息，克隆保存以便清空后原样恢复。
+    const welcomeNode = list.querySelector('[data-chat-welcome]')?.cloneNode(true) || null;
+
+    let index = null;
+    let loading = null;
+    let active = -1;
+    let visible = [];
+    let currentTokens = [];
+    let turn = null;        // 当前活跃对话轮 { userRow, itemsBox, itemEls, results, committed, id }
+    let turnId = 0;
+    let session = 0;        // 异步取消令牌：新一轮或清空时递增，旧回调自行丢弃
+    let debounceTimer = 0;
+
+    // 跳到最新：距底部超过阈值即视为「正在回看历史」，显示浮动按钮；
+    // 已在底部时新消息自动跟随，回看时不强行拽回（对齐主流 AI 对话行为）。
+    const STICK_THRESHOLD = 40;
+    function distanceFromBottom() {
+      return list.scrollHeight - list.scrollTop - list.clientHeight;
+    }
+    function syncJump() {
+      if (!jump) return;
+      const show = list.scrollHeight > list.clientHeight + STICK_THRESHOLD
+        && distanceFromBottom() > STICK_THRESHOLD;
+      jump.hidden = !show;
+    }
+    function scrollToLatest() {
+      list.scrollTop = list.scrollHeight;
+      syncJump();
+    }
+
+    function loadIndex() {
+      if (index) return Promise.resolve(index);
+      if (loading) return loading;
+      loading = fetch('/search-index.json', { cache: 'no-store' })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
+        .then((data) => {
+          index = Array.isArray(data?.items) ? data.items : [];
+          return index;
+        })
+        .catch(() => {
+          index = [];
+          return index;
+        })
+        .finally(() => { loading = null; });
+      return loading;
+    }
+
+    function restorePreset() {
+      session += 1;
+      window.clearTimeout(debounceTimer);
+      turn = null;
+      input.value = '';
+      list.replaceChildren(...(welcomeNode ? [welcomeNode.cloneNode(true)] : []));
+      stampHudTimes(list);
+      list.removeAttribute('role');
+      input.removeAttribute('aria-activedescendant');
+      input.setAttribute('aria-expanded', 'false');
+      active = -1;
+      visible = [];
+      currentTokens = [];
+      if (jump) jump.hidden = true;
+    }
+
+    function go(url) {
+      if (url) window.location.assign(url);
+    }
+
+    // 在标签/章节/摘要/标题中选命中词最多、权重最高的字段，截取包含关键词的一小段。
+    // 页面标题已在结果行展示，因此这里权重最低，只有其他字段都没命中时才回退到标题。
+    function makeSnippet(item, tokens) {
+      const sections = Array.isArray(item.sections) ? item.sections : [];
+      const fields = [
+        ...(Array.isArray(item.tags) ? item.tags : []).map((tag) => ({ text: String(tag), weight: 5 })),
+        ...sections.flatMap((section) => [
+          { text: String(section.title || ''), weight: 4 },
+          { text: String(section.text || ''), weight: 1 },
+        ]),
+        { text: String(item.summary || ''), weight: 2 },
+        { text: String(item.title || ''), weight: 1 },
+      ];
+      let best = null;
+      for (const field of fields) {
+        if (!field.text) continue;
+        const lower = field.text.toLowerCase();
+        let hits = 0;
+        for (const token of tokens) if (lower.includes(token)) hits++;
+        if (hits && (!best || hits > best.hits || (hits === best.hits && field.weight > best.weight))) {
+          best = { text: field.text, lower, hits };
+        }
+      }
+      if (!best) return String(item.title || '');
+      let pos = -1;
+      for (const token of tokens) {
+        const found = best.lower.indexOf(token);
+        if (found >= 0 && (pos < 0 || found < pos)) pos = found;
+      }
+      const before = 8;
+      const after = 16;
+      const start = Math.max(0, pos - before);
+      const end = Math.min(best.text.length, pos + after);
+      let snippet = best.text.slice(start, end);
+      if (start > 0) snippet = '…' + snippet;
+      if (end < best.text.length) snippet = snippet + '…';
+      return snippet;
+    }
+
+    // 标题命中优先，正文命中兜底；同一页面内取分数最高的章节作为跳转锚点。
+    function pickAnchor(item, tokens) {
+      const sections = Array.isArray(item.sections) ? item.sections : [];
+      let best = null;
+      sections.forEach((section) => {
+        const title = String(section.title || '').toLowerCase();
+        const text = String(section.text || '').toLowerCase();
+        let points = 0;
+        for (const token of tokens) {
+          if (title === token) points += 12;
+          else if (title.includes(token)) points += 6;
+          if (text.includes(token)) points += 2;
+        }
+        if (points && (!best || points > best.points)) best = { section, points };
+      });
+      return best?.section || null;
+    }
+
+    function appendHighlighted(parent, text, tokens) {
+      if (!tokens.length) { parent.append(document.createTextNode(text)); return; }
+      const escaped = tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      const pattern = new RegExp('(' + escaped.join('|') + ')', 'ig');
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        if (match.index > last) parent.append(document.createTextNode(text.slice(last, match.index)));
+        const mark = document.createElement('mark');
+        mark.className = 'kb-chat-hit';
+        mark.textContent = match[0];
+        parent.append(mark);
+        last = match.index + match[0].length;
+      }
+      if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+    }
+
+    // 搜索结果压成一行纯文字：标题在前，片段与来源仅在未重复时追加，避免「标题 · 标题」。
+    function appendResultLine(parent, item, tokens) {
+      const title = String(item.title || '').trim();
+      const snippet = String(item.snippet || '').trim();
+      const source = String(item.source || '').trim();
+      if (title) appendHighlighted(parent, title, tokens);
+      if (snippet && snippet !== title && !title.includes(snippet)) {
+        parent.append(document.createTextNode(' · '));
+        appendHighlighted(parent, snippet, tokens);
+      }
+      if (source && !snippet.includes(source) && !title.includes(source)) {
+        parent.append(document.createTextNode(' · '));
+        appendHighlighted(parent, source, tokens);
+      }
+    }
+
+    function replyHead(label) {
+      const head = document.createElement('div');
+      head.className = 'kb-chat-reply-head';
+      const avatar = document.createElement('span');
+      avatar.className = 'kb-chat-reply-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.textContent = '✦';
+      const text = document.createElement('span');
+      text.className = 'kb-chat-reply-label';
+      text.textContent = label;
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'kb-chat-save-image';
+      save.setAttribute('data-chat-save-image', '');
+      save.setAttribute('aria-label', '保存为科幻系统提示图片');
+      save.title = '保存为科幻系统提示图片';
+      save.textContent = '存图';
+      head.append(avatar, text, save);
+      return head;
+    }
+
+    function score(item, tokens) {
+      const title = String(item.title || '').toLowerCase();
+      const summary = String(item.summary || '').toLowerCase();
+      const tags = (Array.isArray(item.tags) ? item.tags : []).map((tag) => String(tag).toLowerCase());
+      const sections = Array.isArray(item.sections) ? item.sections : [];
+      const sectionTitles = sections.map((section) => String(section.title || '').toLowerCase());
+      const sectionTexts = sections.map((section) => String(section.text || '').toLowerCase());
+      let total = 0;
+      for (const token of tokens) {
+        let hit = 0;
+        if (title.includes(token)) hit += 8;
+        if (tags.some((tag) => tag.includes(token))) hit += 5;
+        if (sectionTitles.some((text) => text.includes(token))) hit += 4;
+        if (summary.includes(token)) hit += 2;
+        if (sectionTexts.some((text) => text.includes(token))) hit += 1;
+        if (!hit) return 0;
+        total += hit;
+      }
+      if (tokens.length === 1 && title === tokens[0]) total += 10;
+      return total;
+    }
+
+    // 纯搜索计算：不碰 DOM，返回带锚点与片段的条目。
+    function runSearch(query) {
+      const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!tokens.length) return { tokens: [], results: [] };
+      const ranked = (index || [])
+        .map((item, order) => ({ item, order, points: score(item, tokens) }))
+        .filter((entry) => entry.points > 0)
+        .sort((a, b) => b.points - a.points || a.order - b.order)
+        .slice(0, 8)
+        .map((entry) => {
+          const anchor = pickAnchor(entry.item, tokens);
+          return {
+            url: anchor?.id ? `${entry.item.url}#${anchor.id}` : entry.item.url,
+            title: String(entry.item.title || ''),
+            snippet: makeSnippet(entry.item, tokens),
+            source: anchor?.title || '',
+          };
+        });
+      return { tokens, results: ranked };
+    }
+
+    // 后期接真实 AI 时只需替换本函数，保持同样契约：
+    // 入参为查询字符串，返回 Promise<Result[]>，每条 Result = { url, title, snippet, source }。
+    // 当前实现基于构建期静态索引做本地检索，无需后端。
+    // ?kbfail=1 仅用于验收/演示失败态：模拟接口抛错，触发助手气泡的重试入口。
+    const forceFail = new URLSearchParams(window.location.search).get('kbfail') === '1';
+    async function requestAssistantReply(query) {
+      if (forceFail) throw new Error('模拟助手回复失败');
+      await loadIndex();
+      return runSearch(query).results;
+    }
+
+    // ---- 对话流 DOM 构建 ----
+    function makeRow(kind) {
+      const wrap = document.createElement('div');
+      // 完整写出 class 名，便于 Tailwind 静态扫描生成对应 utility。
+      wrap.className = kind === 'user' ? 'kb-chat-row kb-chat-row-user' : 'kb-chat-row kb-chat-row-assistant';
+      return wrap;
+    }
+
+    function createUserRow(text) {
+      const wrap = makeRow('user');
+      const bubble = document.createElement('div');
+      bubble.className = 'kb-chat-bubble kb-chat-bubble-user';
+      bubble.textContent = text;
+      wrap.appendChild(bubble);
+      return wrap;
+    }
+
+    function createAssistantRow() {
+      const wrap = makeRow('assistant');
+      const bubble = document.createElement('div');
+      bubble.className = 'kb-chat-bubble kb-chat-bubble-assistant';
+      const hud = document.createElement('div');
+      hud.className = 'kb-chat-hud-topline';
+      const kicker = document.createElement('span');
+      kicker.textContent = 'SYSTEM // PROMPT';
+      const time = document.createElement('span');
+      time.className = 'kb-chat-hud-time';
+      time.setAttribute('data-chat-hud-time', '');
+      time.textContent = hudTime();
+      hud.append(kicker, time);
+      const head = replyHead(siteName);
+      const thinking = document.createElement('div');
+      thinking.className = 'kb-chat-thinking';
+      thinking.setAttribute('role', 'status');
+      thinking.setAttribute('aria-live', 'polite');
+      for (let i = 0; i < 3; i += 1) {
+        const dot = document.createElement('span');
+        dot.className = 'kb-chat-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        thinking.appendChild(dot);
+      }
+      const label = document.createElement('span');
+      label.textContent = '正在思考…';
+      thinking.appendChild(label);
+      const itemsBox = document.createElement('div');
+      itemsBox.className = 'kb-chat-reply-items';
+      itemsBox.setAttribute('role', 'group');
+      bubble.append(hud, head, thinking, itemsBox);
+      wrap.appendChild(bubble);
+      return { wrap, thinking, itemsBox };
+    }
+
+    function createResultLink(item, tokens, id) {
+      const link = document.createElement('a');
+      link.className = 'kb-chat-reply-item kb-chat-stream-item';
+      link.href = item.url;
+      link.setAttribute('role', 'option');
+      link.id = id;
+      link.title = [item.title, item.source].filter(Boolean).join(' · ');
+      appendResultLine(link, item, tokens);
+      // 点条目跳转时不要触发「点击外部恢复预置」。
+      link.addEventListener('click', (event) => event.stopPropagation());
+      return link;
+    }
+
+    function updateSelection() {
+      const itemsEls = turn?.itemEls || [];
+      itemsEls.forEach((el, position) => {
+        const selected = position === active;
+        el.classList.toggle('is-active', selected);
+        el.setAttribute('aria-selected', selected ? 'true' : 'false');
+      });
+      if (active >= 0 && itemsEls[active]) input.setAttribute('aria-activedescendant', itemsEls[active].id);
+      else input.removeAttribute('aria-activedescendant');
+    }
+
+    // 助手回复失败：感叹号 + 失败文案 + 重试按钮，点击后复用同一查询重新发起。
+    function renderFailure(target, mySession, query, commit) {
+      if (mySession !== session) return;
+      target.thinking.style.display = 'none';
+      target.itemsBox.replaceChildren();
+      const row = document.createElement('div');
+      row.className = 'kb-chat-failure';
+      row.setAttribute('role', 'alert');
+      const icon = document.createElement('span');
+      icon.className = 'kb-chat-failure-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '!';
+      const text = document.createElement('span');
+      text.className = 'kb-chat-failure-text';
+      text.textContent = '回复失败，请重试';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'kb-chat-retry';
+      retry.textContent = '重试';
+      retry.addEventListener('click', (event) => {
+        event.stopPropagation();
+        submitTurn(query, commit);
+      });
+      row.append(icon, text, retry);
+      target.itemsBox.appendChild(row);
+      syncJump();
+    }
+
+    // 提交一轮对话：右侧用户提问 + 左侧助手回复（思考占位 → 逐条输出）。
+    // commit=true 来自 Enter/发送按钮，标记本轮已提交，下次输入会开启新一轮；
+    // commit=false 来自实时输入防抖，复用未提交的活跃轮，避免每敲一个字堆一条消息。
+    function submitTurn(query, commit) {
+      if (!query) { restorePreset(); return; }
+      session += 1;
+      const mySession = session;
+
+      if (!turn || turn.committed) {
+        const userRow = createUserRow(query);
+        const assistant = createAssistantRow();
+        turnId += 1;
+        list.append(userRow, assistant.wrap);
+        turn = {
+          id: turnId,
+          userRow,
+          thinking: assistant.thinking,
+          itemsBox: assistant.itemsBox,
+          itemEls: [],
+          results: [],
+          committed: false,
+          lastQuery: query,
+        };
+      } else {
+        turn.userRow.firstElementChild.textContent = query;
+        turn.lastQuery = query;
+      }
+      turn.committed = !!commit;
+      turn.itemEls = [];
+      turn.results = [];
+      turn.itemsBox.replaceChildren();
+      turn.thinking.style.display = '';
+      list.setAttribute('role', 'listbox');
+      input.setAttribute('aria-expanded', 'true');
+      active = -1;
+      input.removeAttribute('aria-activedescendant');
+      // 用户主动发起新一轮，跟随到底部。
+      scrollToLatest();
+
+      const myTurn = turn;
+      requestAssistantReply(query).then((results) => {
+        if (mySession !== session) return;
+        currentTokens = runSearch(query).tokens;
+        visible = results;
+        myTurn.results = results;
+        // 思考占位至少保留一瞬，避免快速命中时闪烁。
+        window.setTimeout(() => {
+          if (mySession !== session) return;
+          myTurn.thinking.style.display = 'none';
+          if (!results.length) {
+            const empty = document.createElement('div');
+            empty.className = 'kb-chat-reply-empty';
+            empty.textContent = '没有找到相关页面，换个关键词试试。';
+            myTurn.itemsBox.appendChild(empty);
+            syncJump();
+            return;
+          }
+          let position = 0;
+          const reveal = () => {
+            if (mySession !== session) return;
+            if (position >= results.length) { updateSelection(); syncJump(); return; }
+            const link = createResultLink(results[position], currentTokens, `kb-chat-result-${myTurn.id}-${position}`);
+            myTurn.itemEls.push(link);
+            myTurn.itemsBox.appendChild(link);
+            // 仅在用户未回看历史（贴近底部）时自动跟随，回看时不拽回。
+            if (distanceFromBottom() <= STICK_THRESHOLD) list.scrollTop = list.scrollHeight;
+            position += 1;
+            window.setTimeout(reveal, 90);
+          };
+          reveal();
+        }, 280);
+      }).catch(() => {
+        renderFailure(myTurn, mySession, query, !!commit);
+      });
+    }
+
+    function move(delta) {
+      if (!turn || !turn.itemEls.length || !list.hasAttribute('role')) return;
+      active = (active + delta + turn.itemEls.length) % turn.itemEls.length;
+      updateSelection();
+      turn.itemEls[active]?.scrollIntoView({ block: 'nearest' });
+    }
+
+    // 用户滚动对话区时同步「跳到最新」按钮；滚动链接与胶囊行横向滚动不受影响。
+    list.addEventListener('scroll', syncJump, { passive: true });
+    if (jump) {
+      jump.addEventListener('click', (event) => {
+        event.stopPropagation();
+        scrollToLatest();
+      });
+    }
+
+    input.addEventListener('input', () => {
+      const query = input.value.trim();
+      if (!query) { restorePreset(); return; }
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => submitTurn(query, false), 260);
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
+      else if (event.key === 'Enter') {
+        event.preventDefault();
+        window.clearTimeout(debounceTimer);
+        const query = input.value.trim();
+        if (!query) return;
+        // 已提交且结果就绪时再按 Enter 才打开选中项；第一次 Enter 用于发送。
+        if (turn && turn.committed && turn.lastQuery === query && visible.length) { go(visible[Math.max(active, 0)].url); return; }
+        submitTurn(query, true);
+      } else if (event.key === 'Escape') { restorePreset(); input.blur(); }
+    });
+
+    // 键盘弹出后兜底把沉底输入框滚入可视区（nearest 避免无谓滚动，iOS 上延迟等键盘动画）。
+    // 输入已经在可视区内时不再滚动，避免打断「问助手」回到首屏的滚动。
+    input.addEventListener('focus', () => {
+      if (!window.visualViewport) return;
+      window.setTimeout(() => {
+        const rect = input.getBoundingClientRect();
+        const bottom = window.visualViewport.height || window.innerHeight;
+        if (rect.top >= 0 && rect.bottom <= bottom) return;
+        input.scrollIntoView({ block: 'nearest' });
+      }, 150);
+    });
+
+    const send = document.querySelector('.chat-dialog-card__send');
+    if (send) {
+      send.addEventListener('click', () => {
+        window.clearTimeout(debounceTimer);
+        const query = input.value.trim();
+        if (!query) return;
+        if (turn && turn.committed && turn.lastQuery === query && visible.length) { go(visible[Math.max(active, 0)].url); return; }
+        submitTurn(query, true);
+      });
+    }
+
+    // 每条助手气泡都可导出当前可见内容为科幻系统提示 PNG。
+    // 用事件委托覆盖构建期开场气泡与动态搜索回复气泡，避免逐个绑事件。
+    list.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-chat-save-image]');
+      if (!button) return;
+      event.stopPropagation();
+      const bubble = button.closest('.kb-chat-bubble-assistant');
+      if (!bubble || button.disabled) return;
+      const original = '存图';
+      button.disabled = true;
+      button.textContent = '生成中…';
+      try {
+        await downloadAssistantBubbleImage(bubble, {
+          siteName: list.closest('.chat-dialog-card')?.dataset.chatSiteName,
+        });
+        button.textContent = '已保存';
+      } catch (error) {
+        console.error('助手气泡存图失败', error);
+        button.textContent = '保存失败';
+      }
+      window.setTimeout(() => {
+        button.textContent = original;
+        button.disabled = false;
+      }, 1400);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.chat-dialog-card')) restorePreset();
+    });
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+</script>

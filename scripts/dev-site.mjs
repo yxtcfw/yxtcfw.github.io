@@ -45,7 +45,7 @@ function parseArgs(argv) {
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
-  const astroCli = path.join(PROJECT_ROOT, 'node_modules', 'astro', 'astro.js');
+  const astroCli = path.join(PROJECT_ROOT, 'node_modules', 'astro', 'bin', 'astro.mjs');
   const origin = `http://${options.host}:${options.port}`;
 
   console.log(`[dev] 统一站点入口：${origin}/`);

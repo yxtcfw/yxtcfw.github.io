@@ -12,6 +12,9 @@
     "url": "git+https://github.com/yxtcfw/yxtcfw.github.io.git"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "main": "index.js",
   "scripts": {
     "dev": "node scripts/dev-site.mjs",
@@ -20,7 +23,10 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "astro": "5.18.2"
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "tailwindcss": "^4.3.5"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "^4.70.1"

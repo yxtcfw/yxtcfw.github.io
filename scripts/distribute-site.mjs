@@ -16,13 +16,17 @@ const TEXT_EXTENSIONS = new Set([
   '.svg', '.webmanifest', '.yml', '.yaml', '.b64',
 ]);
 // 从 dist 根注入到 dist/<id>/ 时跳过：这些由本单元自己生成或不发布。
+// search-index.json 由 buildSearchIndex 按站点裁剪生成，不能注入全站索引再做前缀重写。
 const ROOT_INJECT_SKIP = new Set([
   'index.html',
   'sitemap.xml',
   'robots.txt',
   'CNAME',
   '.nojekyll',
+  'search-index.json',
 ]);
+// 构建期全站索引位于 dist 根；分发单元各自生成 dist/<id>/search-index.json。
+const SEARCH_INDEX = 'search-index.json';
 
 function parseArgs(argv) {
   let siteId = '';
@@ -128,6 +132,20 @@ function buildRobots(origin) {
   ].join('\n');
 }
 
+// 按站点裁剪全站搜索索引，并把本站条目的 URL 前缀 /<id>/ 去掉。
+// 只保留 url 以 /<id>/ 开头的条目（含 /<id>/ 首页本身）；根首页 / 与其他站点页面不进本单元。
+function buildSearchIndex(siteId) {
+  const source = path.join(DIST_ROOT, SEARCH_INDEX);
+  if (!fs.existsSync(source)) throw new Error(`全站搜索索引缺失：${source}`);
+  const doc = JSON.parse(fs.readFileSync(source, 'utf8'));
+  const items = Array.isArray(doc?.items) ? doc.items : [];
+  const prefix = `/${siteId}/`;
+  const scoped = items
+    .filter((item) => typeof item?.url === 'string' && item.url.startsWith(prefix))
+    .map((item) => ({ ...item, url: localRouteUrl({ url: item.url }, siteId) }));
+  return { scoped, count: scoped.length };
+}
+
 // 注入共享静态资源：dist/_astro -> dist/<id>/_astro，dist 根静态文件 -> dist/<id>/。
 // 注入的文本文件同样做前缀重写，确保 css/js 中若含统一站点链接也一并改掉。
 function injectSharedAssets(target, siteId) {
@@ -168,6 +186,7 @@ function verify(target, site, siteId) {
     '404.html',
     'h5/flowcard.html',
     'h5/menu.json',
+    'search-index.json',
     'sitemap.xml',
     'robots.txt',
     'CNAME',
@@ -194,6 +213,12 @@ function verify(target, site, siteId) {
   if (sitemap.includes(`/${siteId}/`)) throw new Error('sitemap.xml 仍有分发前缀');
   if (sitemap.includes('/h5/')) throw new Error('sitemap.xml 不应包含 H5 落地页');
 
+  const searchIndex = JSON.parse(fs.readFileSync(path.join(target, SEARCH_INDEX), 'utf8'));
+  if (!Array.isArray(searchIndex?.items)) throw new Error('search-index.json 结构非法');
+  if (searchIndex.items.some((item) => String(item?.url || '').includes(`/${siteId}/`))) {
+    throw new Error('search-index.json 仍有分发前缀');
+  }
+
   const cname = fs.readFileSync(path.join(target, 'CNAME'), 'utf8').trim();
   if (cname !== String(site.cname || '').trim()) {
     throw new Error(`CNAME 不一致：期望 ${site.cname || '(空)'}，实际 ${cname || '(空)'}`);
@@ -215,6 +240,9 @@ function main() {
   const injected = injectSharedAssets(target, siteId);
   const rewritten = rewriteInPlace(target, siteId);
 
+  const searchIndex = buildSearchIndex(siteId);
+  fs.writeFileSync(path.join(target, SEARCH_INDEX), JSON.stringify({ items: searchIndex.scoped }), 'utf8');
+
   const sitemap = buildSitemap(site, siteId);
   fs.writeFileSync(path.join(target, 'sitemap.xml'), sitemap.xml, 'utf8');
   fs.writeFileSync(path.join(target, 'robots.txt'), buildRobots(sitemap.origin), 'utf8');
@@ -225,7 +253,7 @@ function main() {
 
   verify(target, site, siteId);
   console.log(`[distribute] ${siteId}: dist/${siteId} 已原地改造为可发布单元`);
-  console.log(`[distribute] injected_root=${injected} rewritten=${rewritten} sitemap_urls=${sitemap.count} origin=${sitemap.origin}`);
+  console.log(`[distribute] injected_root=${injected} rewritten=${rewritten} sitemap_urls=${sitemap.count} search_items=${searchIndex.count} origin=${sitemap.origin}`);
   console.log(`[distribute] check=ok`);
 }
 

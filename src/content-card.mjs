@@ -12,10 +12,13 @@ export function contentCardClasses({ kind = 'nav', className = '' } = {}) {
   if (!CONTENT_CARD_KINDS.includes(kind)) {
     throw new Error(`未知卡片类型：${kind}`);
   }
-  const base = text(className) || 'card';
-  // 首页门户卡沿用 AM-2 的精确 class 门禁，不追加修饰类。
-  if (kind === 'nav' && text(className)) return base;
-  return [base, 'content-card', `content-card--${kind}`].filter(Boolean).join(' ');
+  const custom = text(className);
+  const base = ['card', 'kb-card', ...(custom ? [custom] : [])];
+  // Tailwind 组件层：语义 class 只作来源标记，实际样式由 kb-* utility 承担。
+  if (kind === 'nav' && custom) return [...base, 'kb-link-arrow'].join(' ');
+  return [...base, 'content-card', `content-card--${kind}`, 'kb-link-arrow', kind === 'article' && 'kb-doc-card']
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function toContentCard(item = {}, kind = 'nav') {

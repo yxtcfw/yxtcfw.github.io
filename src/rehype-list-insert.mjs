@@ -77,7 +77,9 @@ export function parseListDirective(raw, context = {}) {
   return { name, collection, limit: null };
 }
 
-export function renderCard(card) {
+// 列表插入卡标题层级：子文件夹 index（lists）与同级非 index（pages）统一 h2；
+// 本页正文由 H1 生成 hero 卡，因此 H1 不会被列表卡占用。
+export function renderCard(card, headingTag = 'h2') {
   const parsed = parseCardTitle(card.title);
   const hasText = parsed.hasText ?? Boolean(parsed.label);
   const hasSummary = Boolean(String(card.summary ?? '').trim());
@@ -88,6 +90,7 @@ export function renderCard(card) {
   const classes = (card.className || contentCardClasses({ kind: card.kind })).split(/\s+/).filter(Boolean);
   if (useBackground) classes.push('content-card--background');
   if (media) classes.push(href ? 'content-card--linked-image' : 'content-card--image');
+  if (href) classes.push('kb-linked');
   if (imageOnly) classes.push('content-card--image-only');
   const Tag = href ? 'a' : 'article';
   // 与 ContentCard.astro 的属性顺序保持一致，避免静态门禁因序列化顺序回归。
@@ -101,22 +104,22 @@ export function renderCard(card) {
   props.ariaLabel = card.ariaLabel || parsed.label || parsed.alt || undefined;
 
   const summaryNode = card.summary
-    ? element('p', { className: ['card-note'] }, cardMarkupNodes(card.summary))
+    ? element('p', { className: ['card-note', 'kb-card-note'] }, cardMarkupNodes(card.summary))
     : null;
   const headChildren = useBackground
     ? [
       ...(hasText
-        ? [element('h3', {}, cardMarkupNodes(parsed.label))]
-        : [element('span', { className: ['visually-hidden'] }, [textNode(parsed.alt || '背景图片')])]),
+        ? [element(headingTag, {}, cardMarkupNodes(parsed.label))]
+        : [element('span', { className: ['visually-hidden', 'sr-only'] }, [textNode(parsed.alt || '背景图片')])]),
       ...(summaryNode ? [summaryNode] : []),
     ]
     : (media
       ? [cardMediaNode(parsed)]
-      : [element('h3', {}, cardMarkupNodes(parsed.label))]);
-  if (card.badge) headChildren.push(element('span', { className: ['badge'] }, [textNode(card.badge)]));
+      : [element(headingTag, {}, cardMarkupNodes(parsed.label))]);
+  if (card.badge) headChildren.push(element('span', { className: ['badge', 'kb-badge'] }, [textNode(card.badge)]));
   const headProps = useBackground
-    ? withTitleBackground({ className: ['card-head', 'card-head--title-bg'] }, parsed)
-    : { className: ['card-head'] };
+    ? withTitleBackground({ className: ['card-head', 'card-head--title-bg', 'kb-card-head', 'kb-title-bg', 'kb-no-arrow'] }, parsed)
+    : { className: ['card-head', 'kb-card-head'] };
 
   const headNode = element('div', headProps, useBackground
     ? [
@@ -164,7 +167,7 @@ function listsNodes({ collection }) {
 }
 
 function cardGridNodes(label, cards) {
-  return [element('section', { className: ['doc-card-grid'], ariaLabel: label }, cards.map((card) => (
+  return [element('section', { className: ['doc-card-grid', 'kb-card-grid'], ariaLabel: label }, cards.map((card) => (
     renderCard(card)
   )))];
 }
@@ -175,7 +178,7 @@ function buildSlot(directive, context, file) {
     : listsNodes(directive);
 
   const props = {
-    className: [SLOT_CLASS],
+    className: [SLOT_CLASS, 'kb-list-slot'],
     dataKbListSlot: directive.name,
   };
   if (directive.collection) props.dataKbListCollection = directive.collection;
