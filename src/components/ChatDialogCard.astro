@@ -414,14 +414,17 @@ const items = configured.length ? configured : [
         thinking.appendChild(dot);
       }
       const label = document.createElement('span');
-      label.textContent = '正在思考…';
+      label.textContent = '正在检索站内目录…';
       thinking.appendChild(label);
+      const scan = document.createElement('div');
+      scan.className = 'kb-chat-scan';
+      scan.setAttribute('aria-hidden', 'true');
       const itemsBox = document.createElement('div');
       itemsBox.className = 'kb-chat-reply-items';
       itemsBox.setAttribute('role', 'group');
-      bubble.append(hud, head, thinking, itemsBox);
+      bubble.append(hud, head, thinking, scan, itemsBox);
       wrap.appendChild(bubble);
-      return { wrap, thinking, itemsBox };
+      return { wrap, thinking, scan, itemsBox };
     }
 
     function createResultLink(item, tokens, id) {
@@ -452,6 +455,7 @@ const items = configured.length ? configured : [
     function renderFailure(target, mySession, query, commit) {
       if (mySession !== session) return;
       target.thinking.style.display = 'none';
+      if (target.scan) target.scan.style.display = 'none';
       target.itemsBox.replaceChildren();
       const row = document.createElement('div');
       row.className = 'kb-chat-failure';
@@ -493,6 +497,7 @@ const items = configured.length ? configured : [
           id: turnId,
           userRow,
           thinking: assistant.thinking,
+          scan: assistant.scan,
           itemsBox: assistant.itemsBox,
           itemEls: [],
           results: [],
@@ -508,6 +513,7 @@ const items = configured.length ? configured : [
       turn.results = [];
       turn.itemsBox.replaceChildren();
       turn.thinking.style.display = '';
+      if (turn.scan) turn.scan.style.display = '';
       list.setAttribute('role', 'listbox');
       input.setAttribute('aria-expanded', 'true');
       active = -1;
@@ -525,6 +531,7 @@ const items = configured.length ? configured : [
         window.setTimeout(() => {
           if (mySession !== session) return;
           myTurn.thinking.style.display = 'none';
+          if (myTurn.scan) myTurn.scan.style.display = 'none';
           if (!results.length) {
             const empty = document.createElement('div');
             empty.className = 'kb-chat-reply-empty';
