@@ -7,10 +7,6 @@ tags:
   - 流量卡代理
   - 流量卡推广
   - 流量卡攻略
-chatPresets:
-  - "172号卡平台介绍|/hk/flowcard/|平台资源与代理入口"
-  - "套餐测评|/hk/flowcard/overview/|60条套餐横向比较"
-  - "办理入口|/hk/h5/flowcard.html|172号卡官方办理"
 ---
 
 # 让流量卡办理与推广更简单

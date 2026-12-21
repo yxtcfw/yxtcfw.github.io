@@ -25,6 +25,6 @@ if (!key) throw new Error(`缺少内容 MD：${route.contentRel}.md`);
 const Content = contentModules[key].Content ?? null;
 ---
 
-<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary}>
+<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary} chat>
   <ContentRoute route={route} Content={Content} />
 </BaseLayout>

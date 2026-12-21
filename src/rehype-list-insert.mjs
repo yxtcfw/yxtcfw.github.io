@@ -1,25 +1,26 @@
-// 构建期列表插入：把 Markdown 中的 {% lists /%} / {% pages /%} 占位符替换为静态卡片区。
+// 构建期列表插入：把 Markdown 中的 {% lists /%} / {% pages /%} 占位符替换为静态对话气泡。
 // lists：当前目录直接下级目录 index.md；pages：当前目录非 index.md。
 // 零客户端脚本、零网络、零真源写入；所有数据来自现有 content 目录派生接口。
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONTENT_DIR, PROJECT_ROOT, cardTitleWithHeroImage, contentEntries, contentCollections, getContentRoutes } from './content-routes.mjs';
-import { contentCardClasses, toContentCard } from './content-card.mjs';
-import {
-  cardMarkupNodes,
-  cardMediaNode,
-  hasTitleBackground,
-  isMediaTitle,
-  parseCardTitle,
-  titleBackgroundContentNode,
-  titleBackgroundImageNode,
-  withTitleBackground,
-} from './card-markup.mjs';
+import { toContentCard } from './content-card.mjs';
+import { cardMarkupNodes, parseCardTitle } from './card-markup.mjs';
 
 export const LIST_NAMES = Object.freeze(['lists', 'pages']);
 
 const DIRECTIVE_SOURCE = String.raw`{%\s*(lists|pages)\s*\/\s*%}`;
 const SLOT_CLASS = 'kb-list-slot';
+
+// 插入条目按对话语义拆开：标题进右侧用户气泡，简介进左侧助手气泡。
+const USER_BUBBLE_CLASSES = [
+  'kb-chat-bubble', 'kb-chat-bubble-user', 'kb-thread-bubble', 'kb-thread-bubble-user',
+  'kb-list-title-bubble',
+];
+const ASSISTANT_BUBBLE_CLASSES = [
+  'kb-chat-bubble', 'kb-chat-bubble-assistant', 'kb-thread-bubble', 'kb-thread-bubble-assistant',
+  'kb-list-summary-bubble',
+];
 
 function directivePattern() {
   return new RegExp(DIRECTIVE_SOURCE, 'g');
@@ -77,61 +78,38 @@ export function parseListDirective(raw, context = {}) {
   return { name, collection, limit: null };
 }
 
-// 列表插入卡标题层级：子文件夹 index（lists）与同级非 index（pages）统一 h2；
-// 本页正文由 H1 生成 hero 卡，因此 H1 不会被列表卡占用。
+// 插入条目标题层级：lists 与 pages 统一 h2；标题只做用户气泡，不再做整卡链接。
 export function renderCard(card, headingTag = 'h2') {
   const parsed = parseCardTitle(card.title);
-  const hasText = parsed.hasText ?? Boolean(parsed.label);
-  const hasSummary = Boolean(String(card.summary ?? '').trim());
-  const useBackground = hasTitleBackground(parsed) && (hasText || hasSummary);
-  const media = !useBackground && (isMediaTitle(parsed) || hasTitleBackground(parsed));
-  const imageOnly = media && !hasSummary;
-  const href = (useBackground && parsed.href) || (parsed.kind === 'linkedImage' ? parsed.href : card.href);
-  const classes = (card.className || contentCardClasses({ kind: card.kind })).split(/\s+/).filter(Boolean);
-  if (useBackground) classes.push('content-card--background');
-  if (media) classes.push(href ? 'content-card--linked-image' : 'content-card--image');
-  if (href) classes.push('kb-linked');
-  if (imageOnly) classes.push('content-card--image-only');
-  const Tag = href ? 'a' : 'article';
-  // 与 ContentCard.astro 的属性顺序保持一致，避免静态门禁因序列化顺序回归。
-  const props = {};
-  if (href) props.href = href;
-  props.className = classes;
-  if (!href) {
-    props.role = 'button';
-    props.tabIndex = 0;
-  }
-  props.ariaLabel = card.ariaLabel || parsed.label || parsed.alt || undefined;
+  const titleText = parsed.label || parsed.alt || card.title || '未命名条目';
+  const href = String(card.href || '').trim();
+  const summarySource = String(card.summary || '').trim() || '暂无摘要';
 
-  const summaryNode = card.summary
-    ? element('p', { className: ['card-note', 'kb-card-note'] }, cardMarkupNodes(card.summary))
-    : null;
-  const headChildren = useBackground
-    ? [
-      ...(hasText
-        ? [element(headingTag, {}, cardMarkupNodes(parsed.label))]
-        : [element('span', { className: ['visually-hidden', 'sr-only'] }, [textNode(parsed.alt || '背景图片')])]),
-      ...(summaryNode ? [summaryNode] : []),
-    ]
-    : (media
-      ? [cardMediaNode(parsed)]
-      : [element(headingTag, {}, cardMarkupNodes(parsed.label))]);
-  if (card.badge) headChildren.push(element('span', { className: ['badge', 'kb-badge'] }, [textNode(card.badge)]));
-  const headProps = useBackground
-    ? withTitleBackground({ className: ['card-head', 'card-head--title-bg', 'kb-card-head', 'kb-title-bg', 'kb-no-arrow'] }, parsed)
-    : { className: ['card-head', 'kb-card-head'] };
-
-  const headNode = element('div', headProps, useBackground
-    ? [
-      titleBackgroundImageNode(parsed),
-      titleBackgroundContentNode(headChildren),
-    ].filter(Boolean)
-    : headChildren);
-
-  return element(Tag, props, [
-    headNode,
-    ...(!useBackground && summaryNode ? [summaryNode] : []),
+  const titleBubble = element('div', { className: USER_BUBBLE_CLASSES }, [
+    element(headingTag, {}, cardMarkupNodes(titleText)),
   ]);
+  const titleRow = element('div', {
+    className: ['kb-chat-row', 'kb-chat-row-user', 'kb-thread-row', 'kb-list-chat-row', 'kb-list-chat-row-title'],
+  }, [titleBubble]);
+
+  const summaryChildren = [
+    element('p', { className: ['card-note', 'kb-card-note', 'kb-list-summary'] }, cardMarkupNodes(summarySource)),
+    href
+      ? element('p', { className: ['kb-list-source'] }, [
+        element('a', {
+          href,
+          className: ['kb-list-source-link'],
+          ariaLabel: `查看原文：${titleText}`,
+        }, [textNode('查看原文')]),
+      ])
+      : null,
+  ].filter(Boolean);
+  const summaryBubble = element('div', { className: ASSISTANT_BUBBLE_CLASSES }, summaryChildren);
+  const summaryRow = element('div', {
+    className: ['kb-chat-row', 'kb-chat-row-assistant', 'kb-thread-row', 'kb-list-chat-row', 'kb-list-chat-row-summary'],
+  }, [summaryBubble]);
+
+  return [titleRow, summaryRow];
 }
 
 // 插入页面：当前目录下的非 index.md 条目页，不遍历子目录，URL 字典序。
@@ -167,9 +145,10 @@ function listsNodes({ collection }) {
 }
 
 function cardGridNodes(label, cards) {
-  return [element('section', { className: ['doc-card-grid', 'kb-card-grid'], ariaLabel: label }, cards.map((card) => (
-    renderCard(card)
-  )))];
+  return [element('div', {
+    className: ['kb-list-chat-thread'],
+    ariaLabel: label,
+  }, cards.flatMap((card) => renderCard(card)))];
 }
 
 function buildSlot(directive, context, file) {

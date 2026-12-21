@@ -2,8 +2,9 @@
 // 不生成目录；对话卡由 ContentRoute 固定为页面首卡，与此处网格无关。
 // 纯 hast 变换，零客户端脚本、零网络、零真源写入。
 import path from 'node:path';
+import fs from 'node:fs';
 import { contentCardClasses } from './content-card.mjs';
-import { CONTENT_DIR, PROJECT_ROOT } from './content-routes.mjs';
+import { CONTENT_DIR, PROJECT_ROOT, parseContentFrontMatter } from './content-routes.mjs';
 import {
   cardMarkupNodes,
   cardMediaNode,
@@ -238,7 +239,7 @@ export function buildImageArticleCard({ href = '', src = '', alt = '', id = '', 
   ]);
 }
 
-export function buildTitleBackgroundArticleCard({ parsed = null, heading = null, nodes = [], id = '' } = {}) {
+export function buildTitleBackgroundArticleCard({ parsed = null, heading = null, nodes = [], id = '', showHeading = true } = {}) {
   const extracted = extractCardBackground(nodes, parsed, heading);
   parsed = extracted.parsed;
   nodes = extracted.nodes;
@@ -250,15 +251,17 @@ export function buildTitleBackgroundArticleCard({ parsed = null, heading = null,
   const props = href
     ? { href, className, ariaLabel: `打开：${parsed.label || parsed.alt || '背景图片'}` }
     : { className };
-  if (!href && parsed.hasText && id) props.ariaLabelledBy = id;
-  if (!href && !parsed.hasText) {
+  if (!href && parsed.hasText && id && showHeading) props.ariaLabelledBy = id;
+  if (!href && (!parsed.hasText || !showHeading)) {
     props.role = 'img';
-    props.ariaLabel = parsed.alt || '背景图片';
+    props.ariaLabel = parsed.label || parsed.alt || '背景图片';
   }
   const { before, after } = splitAtDivider(nodes);
-  const headingNodes = parsed.hasText
-    ? [element('h3', id ? { id } : {}, [textNode(parsed.label)])]
-    : (id ? [element('span', { id, className: ['visually-hidden', 'sr-only'] }, [textNode(parsed.alt || '背景图片')])] : []);
+  const headingNodes = !showHeading
+    ? []
+    : (parsed.hasText
+      ? [element('h3', id ? { id } : {}, [textNode(parsed.label)])]
+      : (id ? [element('span', { id, className: ['visually-hidden', 'sr-only'] }, [textNode(parsed.alt || '背景图片')])] : []));
   const wrapperChildren = [...headingNodes, ...transformNodes(before)];
   const afterChildren = transformNodes(after);
   return element(href ? 'a' : 'section', props, [
@@ -288,6 +291,88 @@ function sourceFileContext(file) {
     isList: path.posix.basename(relative) === 'index.md',
     isRoot: relative === 'index.md',
   };
+}
+
+// 从文件 front matter 读取页面标题，作为用户气泡文本（与 [slug].astro 的 route.title 同源）。
+function titleFromFile(file) {
+  const raw = String(file?.path ?? file?.history?.[0] ?? '');
+  if (!raw) return '';
+  const candidates = path.isAbsolute(raw)
+    ? [raw]
+    : [path.resolve(PROJECT_ROOT, raw), path.resolve(CONTENT_DIR, raw)];
+  const target = candidates.find((candidate) => {
+    const relative = path.relative(CONTENT_DIR, candidate).split(path.sep).join('/');
+    return relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+  }) ?? candidates[0];
+  try {
+    const meta = parseContentFrontMatter(fs.readFileSync(target, 'utf8')).meta;
+    return String(meta.title || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+// ---- 对话气泡包装（整页对话流）----
+// 所有内容标题（H1/H2/H3）作为右侧用户提问气泡，对应正文与列表插槽作为左侧助手回复气泡。
+// 卡片节点本身追加 bubble class 充当气泡外壳，避免「气泡内再套卡片」的框中框；
+// H2/H3 的锚点 id 迁到用户标题气泡内的语义标题上，导览/搜索锚点仍可滚到对应提问。
+const USER_BUBBLE_CLASSES = ['kb-chat-bubble', 'kb-chat-bubble-user', 'kb-thread-bubble', 'kb-thread-bubble-user'];
+const ASSISTANT_BUBBLE_CLASSES = ['kb-chat-bubble', 'kb-chat-bubble-assistant', 'kb-thread-bubble', 'kb-thread-bubble-assistant'];
+
+function asBubble(node, kind) {
+  if (!node || typeof node !== 'object' || !node.properties) return node;
+  const extra = kind === 'user' ? USER_BUBBLE_CLASSES : ASSISTANT_BUBBLE_CLASSES;
+  const className = Array.isArray(node.properties.className) ? node.properties.className : [];
+  node.properties = { ...node.properties, className: [...className, ...extra] };
+  return node;
+}
+
+function wrapThreadRow(node, kind) {
+  const rowClass = kind === 'user' ? 'kb-chat-row-user' : 'kb-chat-row-assistant';
+  return element('div', { className: ['kb-chat-row', rowClass, 'kb-thread-row'] }, [node]);
+}
+
+function asCardList(result) {
+  if (!result) return [];
+  return Array.isArray(result) ? result : [result];
+}
+
+// 标记由标题拆出的正文助手气泡，便于验收区分正文卡与列表插槽导航卡。
+function markBodyBubble(node) {
+  if (!node || typeof node !== 'object' || !node.properties) return node;
+  const className = Array.isArray(node.properties.className) ? node.properties.className : [];
+  node.properties = { ...node.properties, className: [...className, 'kb-thread-body-bubble'] };
+  return node;
+}
+
+// 页面标题用户气泡：右侧提问气泡，只放标题文本，模拟用户向助手发起的提问。
+export function buildUserTitleBubble(text) {
+  const bubble = element('div', {
+    className: ['kb-thread-bubble', 'kb-thread-bubble-user', 'kb-chat-bubble', 'kb-chat-bubble-user'],
+  }, [textNode(String(text ?? '').trim())]);
+  return wrapThreadRow(bubble, 'user');
+}
+
+// 章节标题用户气泡：保留语义标题与锚点 id，正文助手气泡不再重复标题。
+export function buildUserHeadingBubble({ text = '', id = '', tag = 'h2' } = {}) {
+  const heading = element(tag, id ? { id } : {}, [textNode(String(text ?? '').trim())]);
+  const bubble = element('div', {
+    className: [
+      'kb-thread-bubble', 'kb-thread-bubble-user', 'kb-chat-bubble', 'kb-chat-bubble-user',
+      'kb-thread-heading-bubble',
+    ],
+  }, [heading]);
+  return wrapThreadRow(bubble, 'user');
+}
+
+// H1 引导正文：作为紧随标题之后的助手气泡，保留段落/按钮/背景等原有节点。
+function buildIntroAssistantBubble(nodes = []) {
+  if (!nodes.length) return [];
+  const bubble = asBubble(
+    element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card'] }, transformNodes(nodes)),
+    'assistant',
+  );
+  return [wrapThreadRow(bubble, 'assistant')];
 }
 
 // H1 大卡：与 H2/H3 平级进入同一网格；id 用唯一 slug，避免多 H1 冲突。
@@ -364,14 +449,37 @@ export default function rehypeArticleSections() {
       }
     });
 
-    if (events.length === 0) {
-      tree.children = finalizeNodes(children);
-      return;
-    }
-
     const seen = new Set();
+    // 每项记录 kind：'row' 已是完整对话行（H1 标题气泡/引导气泡），其余为待包装的卡片节点。
     const gridCards = [];
     const introNodes = [];
+    const hasH1 = events.some((event) => event.type === 'h1');
+
+    if (events.length === 0) {
+      // 无标题事件也要把用户气泡与散落正文包装成对话流；无内容时保持原样。
+      const metaTitle = titleFromFile(file);
+      if (metaTitle) gridCards.push({ node: buildUserTitleBubble(metaTitle), kind: 'row' });
+      if (children.length) {
+        const prose = asBubble(
+          element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card'] }, transformNodes(children)),
+          'assistant',
+        );
+        gridCards.push({ node: wrapThreadRow(prose, 'assistant'), kind: 'row' });
+      }
+      if (gridCards.length) {
+        tree.children = finalizeNodes([
+          element('div', { className: ['article-card-grid', 'kb-thread'] }, gridCards.map(({ node }) => node)),
+        ]);
+      } else {
+        tree.children = finalizeNodes(children);
+      }
+      return;
+    }
+    // 无 H1 的页面（如合集首页）用 frontmatter title 补一条用户气泡，保证每页都有"提问"。
+    if (!hasH1) {
+      const metaTitle = titleFromFile(file);
+      if (metaTitle) gridCards.push({ node: buildUserTitleBubble(metaTitle), kind: 'row' });
+    }
     let cursor = 0;
 
     for (let i = 0; i < events.length; i += 1) {
@@ -380,7 +488,14 @@ export default function rehypeArticleSections() {
       cursor = event.index + 1;
 
       if (event.type === 'slot') {
-        gridCards.push(event.node);
+        // 列表插槽已由 rehype-list-insert 展开为「用户标题 / AI 简介」消息行，直接摊平进对话流。
+        const slotRows = (event.node.children ?? []).flatMap((child) => {
+          const classes = Array.isArray(child?.properties?.className) ? child.properties.className : [];
+          if (classes.includes('kb-list-chat-row')) return [child];
+          if (classes.includes('kb-list-chat-thread')) return child.children ?? [];
+          return [];
+        });
+        slotRows.forEach((node) => gridCards.push({ node, kind: 'row' }));
         continue;
       }
 
@@ -395,68 +510,80 @@ export default function rehypeArticleSections() {
       heading.properties = { ...(heading.properties ?? {}), id };
 
       if (event.type === 'h1') {
-        gridCards.push(...buildHeroCard({
-          heading,
-          introNodes: bodyNodes,
-          context: { ...context, headingId: id },
-        }));
+        // 标题做用户气泡：正文 MD 的 H1 文本即"提问"；引导正文作为紧随其后的助手气泡。
+        // 用 frontmatter title 优先（与页面 title 同源），缺失时回退到 H1 文本。
+        const metaTitle = titleFromFile(file);
+        const titleText = metaTitle || nodeTextValue(heading).trim() || title;
+        gridCards.push({ node: buildUserTitleBubble(titleText), kind: 'row' });
+        buildIntroAssistantBubble(bodyNodes).forEach((node) => gridCards.push({ node, kind: 'row' }));
         continue;
       }
 
       if (event.type === 'h2') {
-        gridCards.push(buildArticleSectionCard({
-          children: [heading, ...bodyNodes],
-          index: seen.size,
-          label: title,
-          title,
-          variant: articleSectionVariant(bodyNodes),
-          heading,
-        }));
+        gridCards.push({ node: buildUserHeadingBubble({ text: title, id, tag: 'h2' }), kind: 'row' });
+        if (hasRenderableContent(bodyNodes) || hasTitleBackground(parsed) || isMediaTitle(parsed)) {
+          gridCards.push({
+            node: markBodyBubble(buildArticleSectionCard({
+              children: bodyNodes,
+              index: seen.size,
+              label: title,
+              title,
+              variant: articleSectionVariant(bodyNodes),
+              heading,
+            })),
+            kind: 'assistant',
+          });
+        }
         continue;
       }
 
-      // H3 小卡：保留链接卡、图片卡、背景卡与 prose 卡四类变体。
+      // H3 小卡：标题先做用户气泡，正文保留背景/图片/链接/prose 四类助手卡变体。
       const extracted = extractCardBackground(bodyNodes, parsed, heading);
       const nodes = extracted.nodes;
       const effectiveParsed = extracted.parsed;
       const summaryText = nodes.map(nodeText).join('').trim();
 
+      gridCards.push({ node: buildUserHeadingBubble({ text: title, id, tag: 'h3' }), kind: 'row' });
+      if (!hasRenderableContent(nodes) && !hasTitleBackground(effectiveParsed) && !isMediaTitle(effectiveParsed)) continue;
+
+      let subcard;
       if (shouldUseTitleBackground(effectiveParsed, nodes, heading)) {
-        gridCards.push(buildTitleBackgroundArticleCard({
+        subcard = buildTitleBackgroundArticleCard({
           parsed: effectiveParsed,
           heading,
           nodes: bodyNodes,
-          id,
-        }));
+          id: '',
+          showHeading: false,
+        });
       } else if (isMediaTitle(effectiveParsed)) {
-        gridCards.push(buildImageArticleCard({
+        subcard = buildImageArticleCard({
           href: effectiveParsed.href,
           src: effectiveParsed.src,
           alt: effectiveParsed.alt || title,
-          id,
+          id: '',
           summaryNodes: cardMarkupNodes(summaryText),
-        }));
-      } else if (effectiveParsed.href && effectiveParsed.kind === 'link') {
-        gridCards.push(buildLinkedArticleCard({
-          href: effectiveParsed.href,
-          title,
-          id,
-          summary: summaryText,
-        }));
+        });
       } else {
-        gridCards.push(buildArticleSubcard({
-          children: [heading, ...nodes],
+        subcard = buildArticleSubcard({
+          children: nodes,
           index: seen.size,
           title,
           variant: articleSectionVariant(nodes),
           heading,
-        }));
+        });
       }
+      asCardList(subcard).forEach((node) => gridCards.push({ node: markBodyBubble(node), kind: 'assistant' }));
     }
 
     if (cursor < children.length) introNodes.push(...children.slice(cursor));
 
-    const grid = gridCards.length ? [element('div', { className: ['article-card-grid', 'kb-article-grid'] }, gridCards)] : [];
+    // 包装成对话流：标题用户气泡在右、章节助手气泡在左，按文档顺序纵向排列。
+    const threadRows = gridCards.map(({ node, kind }) => (
+      kind === 'row' ? node : wrapThreadRow(asBubble(node, kind), kind)
+    ));
+    const grid = threadRows.length
+      ? [element('div', { className: ['article-card-grid', 'kb-thread'] }, threadRows)]
+      : [];
     tree.children = finalizeNodes([...introNodes, ...grid]);
   };
 }

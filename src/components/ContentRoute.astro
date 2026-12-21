@@ -1,118 +1,18 @@
 ---
-// content 目录统一页面呈现：列表页与条目页共用 Markdown 构建期文章化渲染。
+// content 目录统一页面呈现：整页就是一条 AI 对话流。
+// 标题（H1/frontmatter title）由 rehype 渲染成右侧用户气泡，各章节（H2/H3）与列表插槽
+// 渲染成左侧助手气泡；开场引导气泡与底部固定输入栏由 ChatDialogCard 提供。
+// 提问后生成用户气泡 + 助手搜索结果气泡，追加到整页对话流末尾；打开时默认停在最新一条。
 // 列表内容由 Markdown 中的 {% lists /%} / {% pages /%} 占位符驱动，页面不自动追加卡片。
-// 正文没有 H1 时也不影响页面：对话卡固定为首卡，H1/H2/H3 只是卡片尺寸层级。
-// 页面标题与摘要仍由 frontmatter 提供。
 import ChatDialogCard from './ChatDialogCard.astro';
 
 const { route, Content = null } = Astro.props;
-const isList = route.kind === 'list';
-const parentHref = route.collection ? `/${route.collection}/` : '/';
 ---
 
-{isList ? (
-  <>
-    <ChatDialogCard route={route} />
+<div class="kb-conversation" data-conversation>
+  <div class="kb-conversation-stream" id="kb-conversation-stream" data-conversation-stream>
+    {Content ? <Content /> : null}
+  </div>
 
-    <a class="kb-page-guide" href="#article-start" data-page-guide>
-      <span>向下查看正文</span>
-      <span aria-hidden="true">↓</span>
-    </a>
-    <button class="kb-ask-float" type="button" data-ask-float aria-label="回到对话卡并搜索当前章节">
-      <span aria-hidden="true">↑</span>
-      <span>问助手</span>
-    </button>
-
-    <div class="article-body" id="article-start">
-      <span class="kb-article-start" aria-hidden="true"></span>
-      {Content ? (
-        <div class="article-prose list-prose kb-prose">
-          <Content />
-        </div>
-      ) : null}
-    </div>
-  </>
-) : (
-  <article class="article-prose kb-prose">
-    <ChatDialogCard route={route} />
-
-    <a class="kb-page-guide" href="#article-start" data-page-guide>
-      <span>向下查看正文</span>
-      <span aria-hidden="true">↓</span>
-    </a>
-    <button class="kb-ask-float" type="button" data-ask-float aria-label="回到对话卡并搜索当前章节">
-      <span aria-hidden="true">↑</span>
-      <span>问助手</span>
-    </button>
-
-    <div class="article-body" id="article-start">
-      <span class="kb-article-start" aria-hidden="true"></span>
-      {Content ? <Content /> : null}
-    </div>
-
-    <section class="article-next-grid kb-next-grid" aria-label="延伸阅读">
-      <a class="article-next-card kb-next-card" href={parentHref}>
-        <span class="article-next-card__label kb-next-label">返回</span>
-        <span class="article-next-card__title kb-next-title">{route.collection ? route.collection.split('/').pop() : '首页'}</span>
-        <span class="article-next-card__note kb-next-note">查看同一合集中的其他内容</span>
-      </a>
-      <a class="article-next-card kb-next-card" href="/hk/h5/flowcard.html">
-        <span class="article-next-card__label kb-next-label">办理前核对</span>
-        <span class="article-next-card__title kb-next-title">官方办理页</span>
-        <span class="article-next-card__note kb-next-note">最终资费与可办范围以下单页为准</span>
-      </a>
-    </section>
-  </article>
-)}
-
-<script is:inline>
-  (() => {
-    // 页面引导与内容引导对话：首屏提示向下，进入正文后提供「问助手」回流入口。
-    const guide = document.querySelector('[data-page-guide]');
-    const ask = document.querySelector('[data-ask-float]');
-    const input = document.getElementById('kb-chat-search-input');
-    if (!guide && !ask) return;
-
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const behavior = reduceMotion ? 'auto' : 'smooth';
-    let inputFocused = false;
-
-    const update = () => {
-      const pastHero = window.scrollY > window.innerHeight * 0.5;
-      guide?.classList.toggle('is-hidden', inputFocused || window.scrollY > 40);
-      ask?.classList.toggle('is-visible', pastHero && !inputFocused);
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-
-    guide?.addEventListener('click', (event) => {
-      event.preventDefault();
-      document.getElementById('article-start')?.scrollIntoView({ behavior, block: 'start' });
-    });
-
-    if (input) {
-      input.addEventListener('focus', () => { inputFocused = true; update(); });
-      input.addEventListener('blur', () => { inputFocused = false; update(); });
-    }
-
-    ask?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      // 取视口上方最近的正文标题，带着当前章节回到对话卡搜索。
-      const headings = Array.from(document.querySelectorAll('#article-start :is(h1, h2, h3)[id]'));
-      const threshold = window.scrollY + 120;
-      let current = headings[0];
-      for (const heading of headings) {
-        if ((heading.getBoundingClientRect().top + window.scrollY) <= threshold) current = heading;
-        else break;
-      }
-      const label = current?.textContent?.trim() || '';
-      // 即时回到首屏，避免平滑滚动与输入框 focus 兜底互相打断。
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      input?.focus({ preventScroll: true });
-      if (input && label) {
-        input.value = label;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
-  })();
-</script>
+  <ChatDialogCard route={route} />
+</div>

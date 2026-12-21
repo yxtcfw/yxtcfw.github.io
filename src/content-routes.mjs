@@ -19,20 +19,6 @@ function scalar(value) {
   return trimmed;
 }
 
-// 对话卡预选条目：只从 front matter 的 chatPresets 读取，构建期静态渲染，不进入任何搜索索引。
-// 每条格式为「显示文案|站内链接|补充说明」，兼容全角竖线；链接必须以 / 开头。
-export function parseChatPresets(meta = {}) {
-  const raw = Array.isArray(meta.chatPresets) ? meta.chatPresets : [];
-  return raw
-    .map((item) => String(item ?? '').replace(/｜/g, '|').split('|'))
-    .map(([label, href, note = '']) => ({
-      label: String(label ?? '').trim(),
-      href: String(href ?? '').trim(),
-      note: String(note ?? '').trim(),
-    }))
-    .filter((item) => item.label && item.href.startsWith('/'));
-}
-
 export function parseContentFrontMatter(raw) {
   const text = String(raw ?? '');
   const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n/);

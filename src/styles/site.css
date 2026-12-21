@@ -46,6 +46,9 @@
   --kb-text-body: 16px;
   --kb-text-sm: 14px;
   --kb-text-xs: 12px;
+  /* 整页对话流的固定结构高度：JS 会按实际输入栏高度覆盖 --kb-dock-h。 */
+  --kb-topbar-h: 72px;
+  --kb-dock-h: 96px;
   /* 行高：标题收紧增强层级力度，正文保持中文舒适的紧凑值。 */
   --kb-leading-display: 1.25;
   --kb-leading-heading: 1.35;
@@ -129,50 +132,97 @@
 }
 
 @utility kb-topbar {
-  /* 系统状态栏：首屏让位给对话卡，上滑进入正文后浮现。深空玻璃 + 荧光下边线。 */
-  @apply fixed inset-x-0 top-0 z-20 border-b bg-panel;
-  border-bottom-color: rgba(77, 226, 255, 0.32);
+  /* 科幻系统提示顶栏：截图中的 HUD 条，常驻固定，网格底 + 荧光下边线。 */
+  @apply fixed inset-x-0 top-0 z-30 flex items-center border-b bg-panel;
+  background-color: rgba(6, 17, 31, 0.94);
+  background-image:
+    linear-gradient(rgba(77, 226, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77, 226, 255, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+  height: var(--kb-topbar-h);
+  border-bottom-color: rgba(77, 226, 255, 0.38);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(77, 226, 255, 0.12);
-  transform: translateY(-105%);
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 0.3s ease, opacity 0.3s ease;
-  &.is-visible {
-    transform: translateY(0);
-    opacity: 1;
-    pointer-events: auto;
-  }
-  &::before {
-    /* 左下角 L 形角标：终端面板的精密仪器感。 */
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(77, 226, 255, 0.12);
+  &::before, &::after {
     content: '';
     position: absolute;
-    left: 0;
-    bottom: -1px;
     width: 14px;
     height: 10px;
-    border-left: 1px solid #4de2ff;
-    border-bottom: 1px solid #4de2ff;
     pointer-events: none;
   }
+  &::before {
+    left: 0;
+    bottom: -1px;
+    border-left: 1px solid #4de2ff;
+    border-bottom: 1px solid #4de2ff;
+  }
+  &::after {
+    right: 0;
+    top: -1px;
+    border-right: 1px solid #4de2ff;
+    border-top: 1px solid #4de2ff;
+  }
   @media (max-width: 640px) {
-    background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+    background-color: rgba(6, 17, 31, 0.94);
   }
 }
 
 @utility kb-topbar-inner {
-  @apply mx-auto flex w-full max-w-[880px] items-center justify-between gap-4 px-5 py-3.5;
+  @apply mx-auto flex h-full w-full max-w-[880px] items-center justify-between gap-4 px-5;
   @media (max-width: 640px) {
-    min-height: 56px;
     gap: 10px;
-    padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+    padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
   }
   @media (max-width: 420px) {
-    min-height: 52px;
     gap: 8px;
-    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
   }
+}
+
+/* 顶部 HUD：SYSTEM // PROMPT + 时间戳 + 助手身份 + 存图，替代原导航型 header。 */
+@utility kb-hud-header {
+  background-image:
+    linear-gradient(rgba(77, 226, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77, 226, 255, 0.045) 1px, transparent 1px),
+    radial-gradient(circle at 12% 0%, rgba(77, 226, 255, 0.1), transparent 52%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.08), 0 6px 26px rgba(0, 0, 0, 0.45);
+}
+@utility kb-hud-header-inner {
+  @apply flex flex-col justify-center gap-2 py-2;
+}
+@utility kb-hud-topline {
+  @apply flex w-full items-center justify-between gap-3 text-[11px] leading-none;
+  font-family: var(--font-mono-ui);
+  letter-spacing: 0.14em;
+  color: #4de2ff;
+  @media (max-width: 640px) { font-size: 10px; letter-spacing: 0.1em; }
+}
+@utility kb-hud-kicker {
+  @apply shrink-0 font-semibold;
+}
+@utility kb-hud-time {
+  @apply min-w-0 truncate text-right;
+  color: rgba(127, 155, 176, 0.92);
+  letter-spacing: 0.04em;
+}
+@utility kb-hud-identityline {
+  @apply flex min-w-0 w-full items-center justify-between gap-3;
+}
+@utility kb-hud-save {
+  @apply inline-flex shrink-0 items-center rounded-full border border-accent/55 bg-badge px-2.5 py-1 text-[11px] font-medium leading-none text-accent no-underline;
+  min-height: 26px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  &:hover {
+    border-color: #4de2ff;
+    background: rgba(77, 226, 255, 0.18);
+    color: #b6f4ff;
+    box-shadow: 0 0 12px rgba(77, 226, 255, 0.24);
+  }
+  &:disabled { opacity: 0.6; cursor: wait; }
+  @media (max-width: 640px) { min-height: 24px; padding: 3px 9px; font-size: 10px; }
 }
 
 @utility kb-brand {
@@ -192,6 +242,43 @@
     white-space: nowrap;
   }
   @media (max-width: 420px) { font-size: 13px; }
+}
+
+/* 助手身份栏：原 header 的 brand + nav 已移除，只保留身份与在线状态。 */
+@utility kb-assistant-identity {
+  @apply inline-flex min-w-0 items-center gap-2.5 text-[14px] font-semibold text-ink no-underline;
+  font-family: var(--font-mono-ui);
+  letter-spacing: 0.03em;
+  &::before { display: none; }
+  &:hover { color: var(--color-accent); text-decoration: none; }
+  @media (max-width: 640px) { font-size: 13px; }
+}
+@utility kb-assistant-avatar {
+  @apply grid size-6 shrink-0 place-items-center rounded-full border border-accent/55 bg-badge text-[13px] leading-none text-accent;
+  box-shadow: inset 0 0 8px rgba(77, 226, 255, 0.18), 0 0 10px rgba(77, 226, 255, 0.14);
+}
+@utility kb-assistant-name {
+  @apply min-w-0 truncate;
+  color: var(--color-accent);
+}
+@utility kb-assistant-status {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-accent/25 bg-badge px-2 py-1 text-[11px] leading-none text-badge-ink;
+  font-family: var(--font-mono-ui);
+  letter-spacing: 0.06em;
+  @media (max-width: 420px) { padding: 4px 7px; font-size: 10px; }
+}
+@utility kb-assistant-status-dot {
+  @apply inline-block size-1.5 shrink-0 rounded-full;
+  background: #4de2ff;
+  box-shadow: 0 0 8px rgba(77, 226, 255, 0.9);
+  animation: kb-assistant-pulse 2.2s ease-in-out infinite;
+}
+@utility kb-assistant-status-text {
+  @apply leading-none;
+}
+@keyframes kb-assistant-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.42; }
 }
 
 @utility kb-nav {
@@ -829,10 +916,9 @@
   @apply min-w-0 rounded-[14px] text-sm leading-relaxed;
 }
 @utility kb-chat-bubble-user {
-  @apply bg-accent px-3 py-2 text-on-accent;
-  /* 用户提问按内容收缩，最多占 86%；助手气泡与预置气泡同宽（100%）。 */
+  @apply px-3 py-2;
+  /* 用户提问按内容收缩，最多占 86%；助手气泡同宽（100%）。视觉统一由下方 body.kb-chat-page 共用规则处理。 */
   max-width: 86%;
-  border-bottom-right-radius: 4px;
   overflow-wrap: anywhere;
 }
 @utility kb-chat-bubble-assistant {
@@ -978,7 +1064,7 @@
   }
 }
 
-/* 开场助手气泡：模拟 AI 的一条开场回复——自然欢迎语 + 分组小标题 + 分行文字链接。
+/* 开场助手气泡：模拟 AI 的一条开场回复——只保留「本页导览」TOC 分组，欢迎语作为分组说明。
    导览锚点 id 与正文 / 搜索索引共用真源；链接与搜索结果同款，保持对话内一致。 */
 @utility kb-chat-welcome-text {
   @apply mb-2 text-sm leading-relaxed;
@@ -1091,7 +1177,7 @@
 }
 @utility kb-chat-save-image {
   /* 助手气泡内的存图入口：沿用 HUD 荧光描边，不抢对话内容。 */
-  @apply ml-auto inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] leading-none no-underline;
+  @apply ml-auto inline-flex shrink-0 items-center justify-center rounded-full border px-2 py-0.5 text-[11px] leading-none no-underline;
   margin-left: auto;
   border-color: rgba(77, 226, 255, 0.42);
   background: rgba(77, 226, 255, 0.1);
@@ -1111,6 +1197,58 @@
     padding: 2px 7px;
     font-size: 10px;
   }
+}
+/* 相机/复制图标：统一 header/气泡操作按钮，线稿随 currentColor 荧光青。 */
+@utility kb-camera-icon {
+  @apply block size-3.5 shrink-0;
+  @media (max-width: 640px) { @apply size-3; }
+}
+@utility kb-copy-icon {
+  @apply block size-3.5 shrink-0;
+  @media (max-width: 640px) { @apply size-3; }
+}
+/* 生成中/已保存的临时文案，等宽荧光青，替换图标期间保持按钮尺寸稳定。 */
+@utility kb-save-feedback {
+  @apply whitespace-nowrap;
+  font-family: var(--font-mono-ui);
+  letter-spacing: 0.02em;
+}
+/* 所有助手气泡右下角统一操作条：相机存图 + 复制纯文本。
+   容器绝对定位右下角，气泡补右侧内边距避免遮挡末行/链接文字。 */
+body.kb-chat-page .kb-bubble-with-actions {
+  padding-right: 66px;
+  @media (max-width: 640px) { padding-right: 62px; }
+}
+body.kb-chat-page .kb-bubble-actions {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  @media (max-width: 640px) { right: 8px; bottom: 7px; gap: 4px; }
+}
+body.kb-chat-page .kb-bubble-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px;
+  border-radius: 8px;
+  border-color: rgba(77, 226, 255, 0.42);
+  background-color: rgba(6, 17, 31, 0.82);
+  color: #7ce9ff;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  &:hover {
+    border-color: #4de2ff;
+    background: rgba(77, 226, 255, 0.18);
+    color: #b6f4ff;
+  }
+  &:disabled { opacity: 0.6; cursor: wait; }
+  @media (max-width: 640px) { min-width: 22px; min-height: 22px; padding: 2px; }
 }
 @utility kb-chat-reply-items {
   @apply flex flex-col gap-1.5;
@@ -1157,6 +1295,230 @@
   @media (max-width: 640px) {
     margin-top: 8px;
     font-size: 10px;
+  }
+}
+
+/* ---- 整页对话流 ----
+   页面不再分「首屏对话卡 + 下方正文」，而是标题用户气泡、章节助手气泡、
+   开场助手气泡与动态搜索轮共同构成一条消息流；顶栏与输入栏分别固定在上下两端。 */
+body.kb-chat-page {
+  --kb-topbar-h: 72px;
+  --kb-dock-h: 96px;
+  --kb-frame-inset: 8px;
+  --kb-window-width: 880px;
+}
+body.kb-chat-page .kb-main {
+  margin-top: calc(var(--kb-topbar-h) + var(--kb-frame-inset) + 20px);
+  padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-inset) + 28px);
+}
+/* HUD 顶栏与输入栏收窄到同一个居中窗口宽度，贴齐终端边框的上下边。 */
+body.kb-chat-page .kb-topbar {
+  top: var(--kb-frame-inset);
+  left: 50%;
+  right: auto;
+  width: min(var(--kb-window-width), calc(100% - var(--kb-frame-inset) * 2));
+  transform: translateX(-50%);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  background-color: #06111f;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* 顶栏收进框内后，框顶之上那条细缝在滚动时会透出正文；用同色背景补齐到视口顶。 */
+body.kb-chat-page::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--kb-frame-inset);
+  background: var(--color-bg);
+  z-index: 35;
+  pointer-events: none;
+}
+body.kb-chat-page .kb-chat-dock {
+  bottom: var(--kb-frame-inset);
+  width: min(var(--kb-window-width), calc(100% - var(--kb-frame-inset) * 2));
+}
+body.kb-chat-page .kb-footer { display: none; }
+@media (max-width: 640px) {
+  body.kb-chat-page {
+    --kb-topbar-h: 68px;
+    --kb-dock-h: 104px;
+    --kb-frame-inset: 6px;
+  }
+  body.kb-chat-page .kb-main {
+    margin-top: calc(var(--kb-topbar-h) + var(--kb-frame-inset) + 14px);
+    padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-inset) + 20px);
+  }
+  body.kb-chat-page .kb-topbar {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+  }
+}
+
+/* 整页终端边框：一整圈荧光框把 HUD 顶栏、消息流、输入栏包进同一个窗口。
+   pointer-events:none 只做视觉描边，不拦点击；z-index 高于两条固定栏，让框线压在其外沿。 */
+@utility kb-page-frame {
+  position: fixed;
+  top: var(--kb-frame-inset, 8px);
+  bottom: var(--kb-frame-inset, 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(var(--kb-window-width, 880px), calc(100% - var(--kb-frame-inset, 8px) * 2));
+  z-index: 40;
+  pointer-events: none;
+  border: 1px solid rgba(77, 226, 255, 0.34);
+  border-radius: 16px;
+  background-image:
+    linear-gradient(rgba(77, 226, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77, 226, 255, 0.022) 1px, transparent 1px);
+  background-size: 28px 28px;
+  box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.05), inset 0 0 42px rgba(77, 226, 255, 0.04), 0 0 24px rgba(77, 226, 255, 0.05);
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+  }
+  &::before {
+    left: -1px;
+    bottom: -1px;
+    border-left: 2px solid #4de2ff;
+    border-bottom: 2px solid #4de2ff;
+    border-bottom-left-radius: 16px;
+  }
+  &::after {
+    right: -1px;
+    top: -1px;
+    border-right: 2px solid #4de2ff;
+    border-top: 2px solid #4de2ff;
+    border-top-right-radius: 16px;
+  }
+  @media (max-width: 640px) {
+    border-radius: 12px;
+    &::before { border-bottom-left-radius: 12px; }
+    &::after { border-top-right-radius: 12px; }
+  }
+}
+
+@utility kb-conversation {
+  @apply flex w-full flex-col gap-5;
+}
+@utility kb-conversation-stream {
+  @apply flex w-full flex-col gap-3;
+}
+@utility kb-thread {
+  @apply flex w-full flex-col gap-3;
+}
+@utility kb-thread-row {
+  @apply w-full min-w-0;
+}
+@utility kb-thread-bubble-user {
+  @apply max-w-[86%] px-3.5 py-2.5 text-[15px] font-semibold;
+}
+@utility kb-thread-bubble-assistant {
+  --card-pad-y: 14px;
+  --card-pad-x: 16px;
+  @apply m-0 w-full px-4 py-3.5;
+  @media (max-width: 640px) {
+    --card-pad-y: 12px;
+    --card-pad-x: 12px;
+    padding: 12px;
+  }
+}
+
+@utility kb-dialogue {
+  @apply flex w-full flex-col gap-3;
+}
+@utility kb-dialogue-welcome {
+  @apply mt-1;
+}
+@utility kb-dialogue-bubble {
+  /* 与正文/列表助手气泡统一内边距：TOC 开场与动态气泡同款。 */
+  @apply min-w-0;
+}
+/* TOC 开场与动态搜索回复的助手气泡：内边距与正文助手气泡（px-4 py-3.5 / 移动 12px）一致。 */
+body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
+  padding: 14px 66px 14px 16px;
+  @media (max-width: 640px) { padding: 12px 62px 12px 12px; }
+}
+@utility kb-dialogue-turns {
+  @apply flex w-full flex-col gap-3;
+}
+@utility kb-dialogue-row {
+  @apply w-full;
+}
+
+@utility kb-chat-dock {
+  /* 底部命令行：固定在视口最下方，宽度与正文列对齐；键盘升起时随 --kb-vh 抬升。 */
+  @apply fixed inset-x-0 bottom-0 z-30 border-t bg-panel;
+  left: 50%;
+  right: auto;
+  width: min(100%, 880px);
+  transform: translateX(-50%);
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+  border-top-color: rgba(77, 226, 255, 0.32);
+  background-color: rgba(6, 17, 31, 0.92);
+  background-image: linear-gradient(rgba(77, 226, 255, 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.45), 0 -1px 0 rgba(77, 226, 255, 0.12);
+  &::before {
+    content: '';
+    position: absolute;
+    left: 20px;
+    top: -1px;
+    width: 18px;
+    height: 2px;
+    background: #4de2ff;
+    box-shadow: 0 0 8px rgba(77, 226, 255, 0.8);
+  }
+  @media (max-width: 640px) {
+    padding: 8px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    &::before { left: 14px; }
+  }
+}
+
+/* 回到最新：浮在输入栏上方的终端胶囊，上滑离开底部才出现；贴合内容列窗口宽度。 */
+@utility kb-back-to-latest {
+  @apply fixed z-30 flex items-center gap-1.5 border px-3.5 py-1.5;
+  left: 50%;
+  bottom: calc(var(--kb-dock-h, 96px) + var(--kb-frame-inset, 8px) + 10px);
+  transform: translate(-50%, 8px);
+  width: auto;
+  border-color: rgba(77, 226, 255, 0.5);
+  border-radius: 999px;
+  background-color: rgba(6, 17, 31, 0.92);
+  background-image: linear-gradient(rgba(77, 226, 255, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 18px rgba(77, 226, 255, 0.16), inset 0 0 0 1px rgba(77, 226, 255, 0.08);
+  color: #7ce9ff;
+  font-family: var(--font-mono-ui);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  &.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+  }
+  &:hover { color: #b6f4ff; border-color: rgba(77, 226, 255, 0.8); }
+  &:focus-visible { outline: 2px solid #4de2ff; outline-offset: 2px; }
+  & .kb-back-to-latest-icon {
+    font-size: 14px;
+    line-height: 1;
+    color: #4de2ff;
   }
 }
 
@@ -1239,6 +1601,116 @@
   .kb-card-head { gap: 2px 6px; }
   .kb-card-note { font-size: 12px; }
 }
+
+/* 章节气泡内的标题与正文：保留原卡片节点，但按对话气泡的密度收敛字号与间距。 */
+.kb-thread-bubble-assistant h2,
+.kb-thread-bubble-assistant h3 {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--color-ink);
+}
+/* 用户标题气泡仍保留语义 h2/h3 与锚点 id，但字号/颜色继承用户气泡，避免正文标题样式反客为主。 */
+.kb-thread-bubble-user h2,
+.kb-thread-bubble-user h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+/* 所有对话气泡统一为同一套 HUD 卡视觉：深蓝网格底 + 荧光描边 + 四角角标 + 扫描线。
+   用户气泡与助手气泡只靠左右对齐区分，不再使用青色实心； Assistant 可能同时带
+   kb-section-card/kb-subcard，::before 统一重置为 inset:6px 避免角标叠成错位小方框。 */
+body.kb-chat-page .kb-chat-bubble {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(77, 226, 255, 0.42);
+  border-radius: 12px;
+  background-color: rgba(6, 17, 31, 0.76);
+  background-image:
+    linear-gradient(rgba(77, 226, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77, 226, 255, 0.055) 1px, transparent 1px),
+    radial-gradient(circle at 82% 0%, rgba(77, 226, 255, 0.14), transparent 56%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.08), 0 0 22px rgba(77, 226, 255, 0.08);
+  color: #e8faff;
+}
+body.kb-chat-page .kb-chat-bubble-user {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.625;
+  text-align: left;
+}
+body.kb-chat-page .kb-chat-bubble::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  width: auto;
+  height: auto;
+  border: 0;
+  pointer-events: none;
+  opacity: 0.62;
+  background:
+    linear-gradient(#4de2ff, #4de2ff) left top / 22px 2px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) left top / 2px 22px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) right top / 22px 2px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) right top / 2px 22px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) left bottom / 22px 2px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) left bottom / 2px 22px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) right bottom / 22px 2px no-repeat,
+    linear-gradient(#4de2ff, #4de2ff) right bottom / 2px 22px no-repeat;
+}
+body.kb-chat-page .kb-chat-bubble::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.7;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.028) 0,
+    rgba(255, 255, 255, 0.028) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+body.kb-chat-page .kb-chat-bubble > :not(.kb-bubble-actions) {
+  position: relative;
+  z-index: 1;
+}
+/* 列表插入条目的「查看原文」：作为简介气泡内的终端引用行，不再用整卡覆盖链接。 */
+.kb-list-source {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(77, 226, 255, 0.18);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.kb-list-source-link {
+  color: #7ce9ff;
+  text-decoration: none;
+}
+.kb-list-source-link::after {
+  content: ' →';
+}
+.kb-list-source-link:hover {
+  color: #b6f4ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.kb-thread-bubble-assistant p,
+.kb-thread-bubble-assistant li {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.kb-thread-bubble-assistant p:last-child,
+.kb-thread-bubble-assistant li:last-child,
+.kb-thread-bubble-assistant > :last-child { margin-bottom: 0; }
 
 /* 对话卡是正文容器的首卡：正文链接规则不能覆盖对话条目的样式。
    开场导览/入口与搜索结果都是气泡内纯文字链接。 */

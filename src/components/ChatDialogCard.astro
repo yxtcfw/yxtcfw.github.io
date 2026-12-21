@@ -1,116 +1,100 @@
 ---
-// 对话卡：每个内容页固定为首卡，排在正文卡片之前。
-// 视觉与交互按「完整 AI 对话流」组织：用户提问气泡在右、助手回复气泡在左，
-// 助手回复先显示「正在思考」占位，再逐条输出命中条目；历史对话向上累积，可滚动。
-// 开场就是一条真实的助手消息气泡：自然欢迎语 + 本页导览 + 快捷入口，全部是气泡内
-// 分行文字链接，模拟 AI 开场回复；输入框沉底，没有居中空状态或胶囊分组。
-// 预选条目来自当前页 front matter 的 chatPresets，「本页导览」只取当前页 H2 锚点，
-// 两者构建期静态渲染为气泡内文字链接，不进入搜索索引；搜索结果同为单行文字链接。
-// 搜索框懒加载 /search-index.json（构建期生成、分发时按站点裁剪）。每条回复
-// 点击跳转到目标页对应锚点。后期接真实 AI：只需替换脚本里的 requestAssistantReply()，
-// 它遵循 Promise<Result[]> 契约，其余渲染逻辑无需改动。
-// 无障碍：助手回复区 aria-live="polite" 播报逐条结果，思考占位 role="status"；
-// 失败时助手气泡显示感叹号 + 重试按钮（?kbfail=1 可模拟失败用于验收）；
-// 历史累积后向上回看会出现「跳到最新」按钮，新消息在底部时自动跟随、回看时不拽回。
-// 清空 / Escape / 点击外部后恢复开场助手气泡。
-// 助手气泡直接采用导出图的科幻 HUD 视觉：半透明深色网格底、荧光边框/角标、扫描线、
-// SYSTEM PROMPT 顶栏；气泡头部标签与站点名一致。用户提问气泡仍保持右侧蓝色，区分角色。
-// 每条助手气泡头部带「存图」按钮，点击把当前气泡内容渲染为 1280×720 科幻 HUD PNG，
-// 供短剧/视频画中画使用；渲染逻辑在 src/chat-export-image.mjs。
-import { parseChatPresets } from '../content-routes.mjs';
+// 整页对话流的开场助手气泡 + 底部固定输入栏。
+// 最后一条对话气泡只保留一个「本页导览」TOC 分组：欢迎语作为分组说明，下面是本页 H2 锚点链接；
+// 点击锚点滚到上方对应章节气泡。输入框 fixed 在页面最下方，提问后生成右侧用户气泡 + 左侧助手搜索结果气泡，
+// 追加到整页对话流末尾，并自动滚到最新一条。打开页面时也默认停在最新一条。
+// 后期接真实 AI 只需替换脚本里的 requestAssistantReply(query)，契约 Promise<Result[]> 不变。
+// 无障碍：对话区 aria-live="polite"，思考占位 role="status"，失败态告警 + 重试；
+// Escape / 点击外部恢复开场气泡。所有助手气泡样式统一（无气泡内顶栏/身份行），右下角统一相机存图 + 复制文本；
+// 顶部 HUD 存图导出当前视口 1280×N，每条助手气泡存图导出 1280×720 科幻 HUD PNG。
 import { getContentSections } from '../content-sections.mjs';
 import { getSiteConfigForPath } from '../site.config.mjs';
 
 const { route } = Astro.props;
 // 卡片名称与站点名称共用真源 content/<id>/site.config.json，分发后无需重写。
 const siteName = String(getSiteConfigForPath(Astro.url.pathname)?.name || '').trim() || '站点导航助手';
-const configured = parseChatPresets(route.meta);
-// 本页导览只收 H2：H1 是页面标题（已是 hero 卡），H3 过于细碎，均不入导览。
+// 本页导览只收 H2：H1 是用户提问气泡，H3 过于细碎，均不入导览。
 const pageSections = getContentSections(route).filter((section) => section.level === 2);
-const items = configured.length ? configured : [
-  { label: '平台介绍', href: '/hk/flowcard/', note: '172号卡平台与套餐资源' },
-  { label: '套餐测评', href: '/hk/flowcard/overview/', note: '60条套餐横向比较' },
-  { label: '办理入口', href: '/hk/h5/flowcard.html', note: '172号卡官方办理' },
-];
 ---
 
-<section class="chat-dialog-card kb-chat-card" aria-label={`${siteName}对话卡`} data-chat-site-name={siteName}>
-  <div class="chat-dialog-card__inner kb-chat-inner">
-    <div class="chat-dialog-card__head kb-chat-head">
-      <span class="chat-dialog-card__avatar kb-chat-avatar" aria-hidden="true">✦</span>
-      <span class="chat-dialog-card__title kb-chat-title">{siteName}</span>
-      <span class="chat-dialog-card__hint kb-chat-hint">站点导航助手</span>
-    </div>
-
-    <div class="chat-dialog-card__stream kb-chat-stream">
-      <div class="chat-dialog-card__list kb-chat-list" id="kb-chat-list" aria-label="对话记录" aria-live="polite" aria-relevant="additions text">
-        <div class="kb-chat-row kb-chat-row-assistant" data-chat-welcome>
-          <div class="kb-chat-bubble kb-chat-bubble-assistant">
-            <div class="kb-chat-hud-topline">
-              <span>SYSTEM // PROMPT</span>
-              <span class="kb-chat-hud-time" data-chat-hud-time></span>
-            </div>
-            <div class="kb-chat-reply-head">
-              <span class="kb-chat-reply-avatar" aria-hidden="true">✦</span>
-              <span class="kb-chat-reply-label">{siteName}</span>
-              <button class="kb-chat-save-image" type="button" data-chat-save-image aria-label="保存为科幻系统提示图片" title="保存为科幻系统提示图片">存图</button>
-            </div>
+<div class="kb-dialogue" data-chat-site-name={siteName}>
+  <!-- 开场助手气泡：构建期静态渲染，位于整页对话流末尾（最新一条）。
+       样式与正文/列表助手气泡统一：无气泡内 SYSTEM 顶栏、无 ✦站点名身份行；操作图标由运行时统一注入右下角。 -->
+  <div class="kb-chat-row kb-chat-row-assistant kb-dialogue-welcome" data-chat-welcome>
+    <div class="kb-chat-bubble kb-chat-bubble-assistant kb-dialogue-bubble">
+      <div class="kb-chat-reply-items">
+        {pageSections.length ? (
+          <div class="kb-chat-welcome-group">
+            <span class="kb-chat-welcome-label">本页导览</span>
             <p class="kb-chat-welcome-text">你好，我可以帮你检索全站内容，也能直接跳到本文章节。先看看这些：</p>
-            <div class="kb-chat-reply-items">
-              {pageSections.length ? (
-                <div class="kb-chat-welcome-group">
-                  <span class="kb-chat-welcome-label">本页导览</span>
-                  {pageSections.slice(0, 3).map((section) => (
-                    <a class="kb-chat-welcome-link" href={`#${section.id}`}>{section.title}</a>
-                  ))}
-                </div>
-              ) : null}
-              <div class="kb-chat-welcome-group">
-                <span class="kb-chat-welcome-label">快捷入口</span>
-                {items.slice(0, 3).map((item) => (
-                  <a class="kb-chat-welcome-link" href={item.href}>{item.label}</a>
-                ))}
-              </div>
-            </div>
+            {pageSections.slice(0, 3).map((section) => (
+              <a class="kb-chat-welcome-link" href={`#${section.id}`} data-chat-anchor={section.id}>{section.title}</a>
+            ))}
           </div>
-        </div>
-      </div>
-      <button class="chat-dialog-card__jump kb-chat-jump" type="button" aria-label="跳到最新消息" hidden>
-        <span aria-hidden="true">↓</span>
-        <span>跳到最新</span>
-      </button>
-    </div>
-
-    <div class="chat-dialog-card__search kb-chat-search">
-      <div class="chat-dialog-card__composer kb-chat-composer">
-        <label class="visually-hidden sr-only" for="kb-chat-search-input">向助手提问</label>
-        <input
-          id="kb-chat-search-input"
-          type="search"
-          placeholder="搜索页面、平台或办理入口"
-          autocomplete="off"
-          role="combobox"
-          aria-expanded="false"
-          aria-controls="kb-chat-list"
-          aria-autocomplete="list"
-        />
-        <button class="chat-dialog-card__send kb-chat-send" type="button" title="发送并搜索" aria-label="发送并搜索">↑</button>
+        ) : null}
       </div>
     </div>
-
-    <p class="chat-dialog-card__foot kb-chat-foot">结果来自站内目录 · 不生成新答案</p>
   </div>
-</section>
+
+  <!-- 提问与回复动态追加到这里（在开场气泡之后） -->
+  <div class="kb-dialogue-turns" id="kb-chat-list" aria-label="对话记录" aria-live="polite" aria-relevant="additions text"></div>
+
+  <!-- 底部固定输入栏 -->
+  <div class="kb-chat-dock">
+    <div class="kb-chat-composer">
+      <label class="visually-hidden sr-only" for="kb-chat-search-input">向助手提问</label>
+      <input
+        id="kb-chat-search-input"
+        type="search"
+        placeholder="搜索页面、平台或办理入口"
+        autocomplete="off"
+        role="combobox"
+        aria-expanded="false"
+        aria-controls="kb-chat-list"
+        aria-autocomplete="list"
+      />
+      <button class="chat-dialog-card__send kb-chat-send" type="button" title="发送并搜索" aria-label="发送并搜索">↑</button>
+    </div>
+    <p class="kb-chat-foot">结果来自站内目录 · 不生成新答案</p>
+  </div>
+
+  <!-- 回到最新：上滑离开底部时浮出，点击平滑滚回最新一条，回到底部自动隐藏 -->
+  <button
+    class="kb-back-to-latest"
+    type="button"
+    data-chat-back-latest
+    aria-label="回到最新对话"
+    title="回到最新对话"
+  >
+    <span class="kb-back-to-latest-icon" aria-hidden="true">↓</span>
+    <span class="kb-back-to-latest-label">回到最新</span>
+  </button>
+</div>
 
 <script>
-  import { downloadAssistantBubbleImage } from '../chat-export-image.mjs';
+  import { collectAssistantContent, downloadAssistantBubbleImage, downloadConversationImage } from '../chat-export-image.mjs';
+
+  // 相机/复制图标：header 与每条 AI 气泡共用，视觉与导出卡片一致。
+  const CAMERA_ICON = '<svg class="kb-camera-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3.2l1.3-2h8l1.3 2H21v10.2a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 18.7z"/><circle cx="12" cy="13.8" r="3.3"/></svg><span class="kb-save-text visually-hidden sr-only">存图</span>';
+  const COPY_ICON = '<svg class="kb-copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><span class="kb-copy-text visually-hidden sr-only">复制</span>';
 
   const boot = () => {
     const input = document.getElementById('kb-chat-search-input');
     const list = document.getElementById('kb-chat-list');
-    const jump = document.querySelector('.chat-dialog-card__jump');
-    if (!input || !list) return;
-    const siteName = list.closest('.chat-dialog-card')?.dataset.chatSiteName || '站点助手';
+    const dialogue = document.querySelector('.kb-dialogue');
+    const stream = document.getElementById('kb-conversation-stream');
+    const dock = document.querySelector('.kb-chat-dock');
+    if (!input || !list || !dialogue || !stream || !dock) return;
+    const siteName = dialogue.dataset.chatSiteName || '站点助手';
+
+    // 固定输入栏的高度写回令牌：正文底部留白与「滚到最新」都依赖它，
+    // 软键盘弹起时 visualViewport 变化会同步重算，避免最后一条气泡被遮住。
+    const syncDockHeight = () => {
+      document.documentElement.style.setProperty('--kb-dock-h', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+    };
+    syncDockHeight();
+    window.addEventListener('resize', syncDockHeight);
+    window.addEventListener('load', syncDockHeight, { once: true });
 
     // 与导出图一致的 HUD 时间戳：开场气泡构建期留空，运行时补齐；动态回复创建时直接写入。
     function hudTime() {
@@ -125,48 +109,73 @@ const items = configured.length ? configured : [
     }
     stampHudTimes();
 
-    // 软键盘适配：iOS Safari 的 dvh 不随键盘收缩，改用 visualViewport 高度驱动卡片，
-    // 让沉底输入框始终位于可视区；键盘收起时 vv.height 恢复，卡片随之还原。
-    // 顶栏显隐仍用 window.scrollY（键盘弹出不应误触发顶栏）。
-    const vv = window.visualViewport;
-    if (vv) {
-      const syncViewport = () => {
-        document.documentElement.style.setProperty('--kb-vh', `${Math.round(vv.height)}px`);
+    // 所有 AI 助手气泡右下角统一操作条（相机存图 + 复制内容）：开场/正文/列表/动态回复一视同仁。
+    injectBubbleActions();
+
+    // 最新一条 = 整页对话流的最底部（开场气泡或最后一条回复）。
+    // 打开时默认停在最新；提问后追加也跟随到底。滚动容器是 document（整页），不是内部卡片。
+    function scrollToLatest(behavior = 'auto') {
+      const bottom = document.documentElement.scrollHeight;
+      window.scrollTo({ top: bottom, behavior });
+    }
+    // 首屏定位到最新一条，等布局与字体稳定后再执行一次，避免图片/字体加载导致高度变化。
+    scrollToLatest();
+    window.addEventListener('load', () => scrollToLatest(), { once: true });
+    window.setTimeout(() => scrollToLatest(), 300);
+
+    // 回到最新：上滑离开底部一定距离后浮出按钮，点击平滑滚回最新一条，回到底部自动隐藏。
+    // 用 rAF 节流 scroll 监听，threshold 兼顾桌/移动；滚动容器为 document。
+    const backLatest = document.querySelector('[data-chat-back-latest]');
+    if (backLatest) {
+      const BACK_LATEST_THRESHOLD = 220;
+      let backLatestFrame = 0;
+      const syncBackLatest = () => {
+        const distance = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+        const visible = distance > BACK_LATEST_THRESHOLD;
+        backLatest.classList.toggle('is-visible', visible);
+        backLatest.setAttribute('aria-hidden', visible ? 'false' : 'true');
+        backLatest.tabIndex = visible ? 0 : -1;
       };
-      syncViewport();
-      vv.addEventListener('resize', syncViewport);
-      vv.addEventListener('scroll', syncViewport);
+      window.addEventListener('scroll', () => {
+        if (backLatestFrame) return;
+        backLatestFrame = window.requestAnimationFrame(() => {
+          backLatestFrame = 0;
+          syncBackLatest();
+        });
+      }, { passive: true });
+      window.addEventListener('resize', syncBackLatest);
+      backLatest.addEventListener('click', () => {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        scrollToLatest(reduce ? 'auto' : 'smooth');
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      });
+      window.setTimeout(syncBackLatest, 320);
     }
 
-    // 构建期渲染的开场助手消息，克隆保存以便清空后原样恢复。
-    const welcomeNode = list.querySelector('[data-chat-welcome]')?.cloneNode(true) || null;
+    // 锚点链接：点击开场气泡里的「本页导览」滚到上方对应章节气泡（标题 id 真源）。
+    // 有脚本时平滑滚动并避开固定顶栏；无脚本时仍保留原生 href="#id" 跳转。
+    document.addEventListener('click', (event) => {
+      const anchor = event.target.closest('[data-chat-anchor]');
+      if (!anchor) return;
+      const id = anchor.dataset.chatAnchor;
+      const target = document.getElementById(id);
+      if (!target) return;
+      event.preventDefault();
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const top = target.getBoundingClientRect().top + window.scrollY - 80;
+      window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+      history.replaceState(null, '', `#${id}`);
+    });
 
     let index = null;
     let loading = null;
     let active = -1;
     let visible = [];
     let currentTokens = [];
-    let turn = null;        // 当前活跃对话轮 { userRow, itemsBox, itemEls, results, committed, id }
+    let turn = null;        // 当前活跃对话轮 { userRow, thinking, scan, itemsBox, itemEls, results, committed, id }
     let turnId = 0;
     let session = 0;        // 异步取消令牌：新一轮或清空时递增，旧回调自行丢弃
     let debounceTimer = 0;
-
-    // 跳到最新：距底部超过阈值即视为「正在回看历史」，显示浮动按钮；
-    // 已在底部时新消息自动跟随，回看时不强行拽回（对齐主流 AI 对话行为）。
-    const STICK_THRESHOLD = 40;
-    function distanceFromBottom() {
-      return list.scrollHeight - list.scrollTop - list.clientHeight;
-    }
-    function syncJump() {
-      if (!jump) return;
-      const show = list.scrollHeight > list.clientHeight + STICK_THRESHOLD
-        && distanceFromBottom() > STICK_THRESHOLD;
-      jump.hidden = !show;
-    }
-    function scrollToLatest() {
-      list.scrollTop = list.scrollHeight;
-      syncJump();
-    }
 
     function loadIndex() {
       if (index) return Promise.resolve(index);
@@ -193,15 +202,14 @@ const items = configured.length ? configured : [
       window.clearTimeout(debounceTimer);
       turn = null;
       input.value = '';
-      list.replaceChildren(...(welcomeNode ? [welcomeNode.cloneNode(true)] : []));
-      stampHudTimes(list);
+      // 开场气泡是静态节点，始终在动态轮之前；清空动态轮即回到开场态。
+      list.replaceChildren();
       list.removeAttribute('role');
       input.removeAttribute('aria-activedescendant');
       input.setAttribute('aria-expanded', 'false');
       active = -1;
       visible = [];
       currentTokens = [];
-      if (jump) jump.hidden = true;
     }
 
     function go(url) {
@@ -209,7 +217,6 @@ const items = configured.length ? configured : [
     }
 
     // 在标签/章节/摘要/标题中选命中词最多、权重最高的字段，截取包含关键词的一小段。
-    // 页面标题已在结果行展示，因此这里权重最低，只有其他字段都没命中时才回退到标题。
     function makeSnippet(item, tokens) {
       const sections = Array.isArray(item.sections) ? item.sections : [];
       const fields = [
@@ -297,25 +304,66 @@ const items = configured.length ? configured : [
       }
     }
 
-    function replyHead(label) {
-      const head = document.createElement('div');
-      head.className = 'kb-chat-reply-head';
-      const avatar = document.createElement('span');
-      avatar.className = 'kb-chat-reply-avatar';
-      avatar.setAttribute('aria-hidden', 'true');
-      avatar.textContent = '✦';
-      const text = document.createElement('span');
-      text.className = 'kb-chat-reply-label';
-      text.textContent = label;
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.className = 'kb-chat-save-image';
-      save.setAttribute('data-chat-save-image', '');
-      save.setAttribute('aria-label', '保存为科幻系统提示图片');
-      save.title = '保存为科幻系统提示图片';
-      save.textContent = '存图';
-      head.append(avatar, text, save);
-      return head;
+    // 所有 AI 助手气泡右下角统一操作条：相机存图 + 复制文本。
+    // 覆盖构建期正文/列表气泡、静态开场 TOC 气泡与运行时搜索回复，保证样式与入口完全一致。
+    function injectBubbleActions() {
+      const bubbles = document.querySelectorAll('.kb-conversation .kb-chat-bubble-assistant');
+      bubbles.forEach((bubble) => {
+        if (bubble.querySelector('.kb-bubble-actions')) return;
+        const actions = document.createElement('div');
+        actions.className = 'kb-bubble-actions';
+
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'kb-chat-save-image kb-bubble-action';
+        save.setAttribute('data-chat-save-image', '');
+        save.setAttribute('aria-label', '保存此回复为图片');
+        save.title = '保存此回复为图片';
+        save.innerHTML = CAMERA_ICON;
+
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'kb-chat-copy-image kb-bubble-action';
+        copy.setAttribute('data-chat-copy', '');
+        copy.setAttribute('aria-label', '复制此回复内容');
+        copy.title = '复制此回复内容';
+        copy.innerHTML = COPY_ICON;
+
+        actions.append(save, copy);
+        bubble.classList.add('kb-bubble-with-actions');
+        bubble.appendChild(actions);
+      });
+    }
+
+    // 复制口径：气泡可见纯文本（标题/欢迎语/链接显示文字，链接不带地址），与导出取文一致。
+    function bubblePlainText(bubble) {
+      const segments = collectAssistantContent(bubble);
+      const lines = [];
+      segments.forEach((segment) => {
+        if (segment.text) lines.push(String(segment.text).trim());
+        if (segment.label) lines.push(String(segment.label).trim());
+        if (Array.isArray(segment.lines)) segment.lines.forEach((line) => lines.push(String(line).trim()));
+      });
+      return lines.filter(Boolean).join('\n');
+    }
+
+    async function writeClipboard(text) {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (error) { /* 降级到 execCommand */ }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+      textarea.remove();
+      return copied;
     }
 
     function score(item, tokens) {
@@ -363,8 +411,6 @@ const items = configured.length ? configured : [
 
     // 后期接真实 AI 时只需替换本函数，保持同样契约：
     // 入参为查询字符串，返回 Promise<Result[]>，每条 Result = { url, title, snippet, source }。
-    // 当前实现基于构建期静态索引做本地检索，无需后端。
-    // ?kbfail=1 仅用于验收/演示失败态：模拟接口抛错，触发助手气泡的重试入口。
     const forceFail = new URLSearchParams(window.location.search).get('kbfail') === '1';
     async function requestAssistantReply(query) {
       if (forceFail) throw new Error('模拟助手回复失败');
@@ -372,37 +418,22 @@ const items = configured.length ? configured : [
       return runSearch(query).results;
     }
 
-    // ---- 对话流 DOM 构建 ----
-    function makeRow(kind) {
-      const wrap = document.createElement('div');
-      // 完整写出 class 名，便于 Tailwind 静态扫描生成对应 utility。
-      wrap.className = kind === 'user' ? 'kb-chat-row kb-chat-row-user' : 'kb-chat-row kb-chat-row-assistant';
-      return wrap;
-    }
-
+    // ---- 对话流 DOM 构建（追加到整页末尾）----
     function createUserRow(text) {
-      const wrap = makeRow('user');
+      const wrap = document.createElement('div');
+      wrap.className = 'kb-chat-row kb-chat-row-user kb-dialogue-row';
       const bubble = document.createElement('div');
-      bubble.className = 'kb-chat-bubble kb-chat-bubble-user';
+      bubble.className = 'kb-chat-bubble kb-chat-bubble-user kb-dialogue-bubble';
       bubble.textContent = text;
       wrap.appendChild(bubble);
       return wrap;
     }
 
     function createAssistantRow() {
-      const wrap = makeRow('assistant');
+      const wrap = document.createElement('div');
+      wrap.className = 'kb-chat-row kb-chat-row-assistant kb-dialogue-row';
       const bubble = document.createElement('div');
-      bubble.className = 'kb-chat-bubble kb-chat-bubble-assistant';
-      const hud = document.createElement('div');
-      hud.className = 'kb-chat-hud-topline';
-      const kicker = document.createElement('span');
-      kicker.textContent = 'SYSTEM // PROMPT';
-      const time = document.createElement('span');
-      time.className = 'kb-chat-hud-time';
-      time.setAttribute('data-chat-hud-time', '');
-      time.textContent = hudTime();
-      hud.append(kicker, time);
-      const head = replyHead(siteName);
+      bubble.className = 'kb-chat-bubble kb-chat-bubble-assistant kb-dialogue-bubble';
       const thinking = document.createElement('div');
       thinking.className = 'kb-chat-thinking';
       thinking.setAttribute('role', 'status');
@@ -422,7 +453,7 @@ const items = configured.length ? configured : [
       const itemsBox = document.createElement('div');
       itemsBox.className = 'kb-chat-reply-items';
       itemsBox.setAttribute('role', 'group');
-      bubble.append(hud, head, thinking, scan, itemsBox);
+      bubble.append(thinking, scan, itemsBox);
       wrap.appendChild(bubble);
       return { wrap, thinking, scan, itemsBox };
     }
@@ -435,7 +466,6 @@ const items = configured.length ? configured : [
       link.id = id;
       link.title = [item.title, item.source].filter(Boolean).join(' · ');
       appendResultLine(link, item, tokens);
-      // 点条目跳转时不要触发「点击外部恢复预置」。
       link.addEventListener('click', (event) => event.stopPropagation());
       return link;
     }
@@ -451,7 +481,6 @@ const items = configured.length ? configured : [
       else input.removeAttribute('aria-activedescendant');
     }
 
-    // 助手回复失败：感叹号 + 失败文案 + 重试按钮，点击后复用同一查询重新发起。
     function renderFailure(target, mySession, query, commit) {
       if (mySession !== session) return;
       target.thinking.style.display = 'none';
@@ -477,12 +506,9 @@ const items = configured.length ? configured : [
       });
       row.append(icon, text, retry);
       target.itemsBox.appendChild(row);
-      syncJump();
+      scrollToLatest();
     }
 
-    // 提交一轮对话：右侧用户提问 + 左侧助手回复（思考占位 → 逐条输出）。
-    // commit=true 来自 Enter/发送按钮，标记本轮已提交，下次输入会开启新一轮；
-    // commit=false 来自实时输入防抖，复用未提交的活跃轮，避免每敲一个字堆一条消息。
     function submitTurn(query, commit) {
       if (!query) { restorePreset(); return; }
       session += 1;
@@ -493,6 +519,7 @@ const items = configured.length ? configured : [
         const assistant = createAssistantRow();
         turnId += 1;
         list.append(userRow, assistant.wrap);
+        injectBubbleActions();
         turn = {
           id: turnId,
           userRow,
@@ -518,7 +545,6 @@ const items = configured.length ? configured : [
       input.setAttribute('aria-expanded', 'true');
       active = -1;
       input.removeAttribute('aria-activedescendant');
-      // 用户主动发起新一轮，跟随到底部。
       scrollToLatest();
 
       const myTurn = turn;
@@ -527,7 +553,6 @@ const items = configured.length ? configured : [
         currentTokens = runSearch(query).tokens;
         visible = results;
         myTurn.results = results;
-        // 思考占位至少保留一瞬，避免快速命中时闪烁。
         window.setTimeout(() => {
           if (mySession !== session) return;
           myTurn.thinking.style.display = 'none';
@@ -537,18 +562,17 @@ const items = configured.length ? configured : [
             empty.className = 'kb-chat-reply-empty';
             empty.textContent = '没有找到相关页面，换个关键词试试。';
             myTurn.itemsBox.appendChild(empty);
-            syncJump();
+            scrollToLatest();
             return;
           }
           let position = 0;
           const reveal = () => {
             if (mySession !== session) return;
-            if (position >= results.length) { updateSelection(); syncJump(); return; }
+            if (position >= results.length) { updateSelection(); scrollToLatest(); return; }
             const link = createResultLink(results[position], currentTokens, `kb-chat-result-${myTurn.id}-${position}`);
             myTurn.itemEls.push(link);
             myTurn.itemsBox.appendChild(link);
-            // 仅在用户未回看历史（贴近底部）时自动跟随，回看时不拽回。
-            if (distanceFromBottom() <= STICK_THRESHOLD) list.scrollTop = list.scrollHeight;
+            scrollToLatest();
             position += 1;
             window.setTimeout(reveal, 90);
           };
@@ -566,15 +590,6 @@ const items = configured.length ? configured : [
       turn.itemEls[active]?.scrollIntoView({ block: 'nearest' });
     }
 
-    // 用户滚动对话区时同步「跳到最新」按钮；滚动链接与胶囊行横向滚动不受影响。
-    list.addEventListener('scroll', syncJump, { passive: true });
-    if (jump) {
-      jump.addEventListener('click', (event) => {
-        event.stopPropagation();
-        scrollToLatest();
-      });
-    }
-
     input.addEventListener('input', () => {
       const query = input.value.trim();
       if (!query) { restorePreset(); return; }
@@ -590,25 +605,24 @@ const items = configured.length ? configured : [
         window.clearTimeout(debounceTimer);
         const query = input.value.trim();
         if (!query) return;
-        // 已提交且结果就绪时再按 Enter 才打开选中项；第一次 Enter 用于发送。
         if (turn && turn.committed && turn.lastQuery === query && visible.length) { go(visible[Math.max(active, 0)].url); return; }
         submitTurn(query, true);
       } else if (event.key === 'Escape') { restorePreset(); input.blur(); }
     });
 
-    // 键盘弹出后兜底把沉底输入框滚入可视区（nearest 避免无谓滚动，iOS 上延迟等键盘动画）。
-    // 输入已经在可视区内时不再滚动，避免打断「问助手」回到首屏的滚动。
-    input.addEventListener('focus', () => {
-      if (!window.visualViewport) return;
-      window.setTimeout(() => {
-        const rect = input.getBoundingClientRect();
-        const bottom = window.visualViewport.height || window.innerHeight;
-        if (rect.top >= 0 && rect.bottom <= bottom) return;
-        input.scrollIntoView({ block: 'nearest' });
-      }, 150);
-    });
+    // 软键盘适配：visualViewport 收缩时把底部输入栏抬到可视区，键盘收起后还原。
+    const vv = window.visualViewport;
+    if (vv) {
+      const syncViewport = () => {
+        document.documentElement.style.setProperty('--kb-vh', `${Math.round(vv.height)}px`);
+      };
+      syncViewport();
+      vv.addEventListener('resize', syncViewport);
+      vv.addEventListener('scroll', syncViewport);
+      vv.addEventListener('resize', syncDockHeight);
+    }
 
-    const send = document.querySelector('.chat-dialog-card__send');
+    const send = document.querySelector('.kb-chat-send');
     if (send) {
       send.addEventListener('click', () => {
         window.clearTimeout(debounceTimer);
@@ -619,34 +633,68 @@ const items = configured.length ? configured : [
       });
     }
 
-    // 每条助手气泡都可导出当前可见内容为科幻系统提示 PNG。
-    // 用事件委托覆盖构建期开场气泡与动态搜索回复气泡，避免逐个绑事件。
-    list.addEventListener('click', async (event) => {
-      const button = event.target.closest('[data-chat-save-image]');
+    // 顶部 HUD 相机 = 只把当前窗口可见的对话拼成一张长图（随滚动范围变化）；每条 AI 气泡相机 = 只存该气泡内容。
+    // 每条 AI 气泡复制 = 复制气泡可见纯文本。事件委托覆盖静态开场、正文/列表、动态回复与 BaseLayout 固定顶栏。
+    document.addEventListener('click', async (event) => {
+      const copyButton = event.target.closest('[data-chat-copy]');
+      if (copyButton) {
+        event.stopPropagation();
+        if (copyButton.disabled) return;
+        const bubble = copyButton.closest('.kb-chat-bubble-assistant');
+        if (!bubble) return;
+        const originalHtml = copyButton.innerHTML;
+        copyButton.disabled = true;
+        copyButton.classList.add('is-saving');
+        copyButton.innerHTML = '<span class="kb-save-feedback">复制中…</span>';
+        try {
+          const ok = await writeClipboard(bubblePlainText(bubble));
+          copyButton.innerHTML = `<span class="kb-save-feedback">${ok ? '已复制' : '复制失败'}</span>`;
+        } catch (error) {
+          console.error('复制失败', error);
+          copyButton.innerHTML = '<span class="kb-save-feedback">复制失败</span>';
+        }
+        window.setTimeout(() => {
+          copyButton.innerHTML = originalHtml;
+          copyButton.classList.remove('is-saving');
+          copyButton.disabled = false;
+        }, 1400);
+        return;
+      }
+
+      const button = event.target.closest('[data-chat-save-image], [data-chat-save-image-header]');
       if (!button) return;
       event.stopPropagation();
-      const bubble = button.closest('.kb-chat-bubble-assistant');
-      if (!bubble || button.disabled) return;
-      const original = '存图';
+      if (button.disabled) return;
+
+      const isHeader = button.hasAttribute('data-chat-save-image-header');
+      let bubble = null;
+      if (!isHeader) {
+        bubble = button.closest('.kb-chat-bubble-assistant')
+          || document.querySelector('.kb-dialogue-welcome .kb-chat-bubble-assistant');
+        if (!bubble) return;
+      }
+      // 保留图标，用外层状态class与临时文案提示进度，不覆盖相机 SVG。
+      const originalHtml = button.innerHTML;
       button.disabled = true;
-      button.textContent = '生成中…';
+      button.classList.add('is-saving');
+      button.innerHTML = '<span class="kb-save-feedback">生成中…</span>';
       try {
-        await downloadAssistantBubbleImage(bubble, {
-          siteName: list.closest('.chat-dialog-card')?.dataset.chatSiteName,
-        });
-        button.textContent = '已保存';
+        if (isHeader) {
+          const allBubbles = document.querySelectorAll('.kb-conversation .kb-chat-bubble');
+          await downloadConversationImage(allBubbles, { siteName, visibleOnly: true, anchor: document.querySelector('.kb-dialogue-welcome .kb-chat-bubble-assistant') });
+        } else {
+          await downloadAssistantBubbleImage(bubble, { siteName });
+        }
+        button.innerHTML = '<span class="kb-save-feedback">已保存</span>';
       } catch (error) {
-        console.error('助手气泡存图失败', error);
-        button.textContent = '保存失败';
+        console.error('存图失败', error);
+        button.innerHTML = '<span class="kb-save-feedback">保存失败</span>';
       }
       window.setTimeout(() => {
-        button.textContent = original;
+        button.innerHTML = originalHtml;
+        button.classList.remove('is-saving');
         button.disabled = false;
       }, 1400);
-    });
-
-    document.addEventListener('click', (event) => {
-      if (!event.target.closest('.chat-dialog-card')) restorePreset();
     });
   };
 
