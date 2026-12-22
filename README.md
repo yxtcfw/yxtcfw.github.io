@@ -16,9 +16,10 @@
 
 - `content/index.md`：根站首页，构建为 `dist/index.html`。
 - `src/pages/404.astro`：GitHub Pages 自定义 404 页，构建为 `dist/404.html`；子站分发时注入 `dist/<id>/404.html` 并重写站内链接。该页不索引、不输出 canonical。
-- `content/site.config.json`：根站配置真源（名称、URL、仓库、分支、域名、菜单、页脚、非敏感 `aiChat` 配置），发布产物为 `dist/`。
+- `content/site.config.json`：根站配置真源（名称、URL、仓库、分支、CNAME、菜单、页脚、非敏感 `aiChat` 配置），发布产物为 `dist/`。`url` 当前为 `https://yxtcfw.cn`，同时作为构建产物 canonical / sitemap origin 与面包屑首页地址真源。
 - `content/CNAME`：根站域名真源，构建时原样复制到 `dist/CNAME`。
 - `content/<id>/site.config.json`：子站配置真源（名称、菜单、域名、目标仓库、分支、页脚、非敏感 `aiChat` 配置），发布产物为 `dist/<id>/`。
+- 面包屑首项「首页」：构建产物取根配置 `url` 拼成主站首页 `https://yxtcfw.cn/`；本地 dev 仍使用站内相对路径 `/`。该项只影响面包屑链接，不改变分发脚本对 `/<id>/` 前缀的站内重写。
 - `content/<id>/**/*.md`：分发单元内容，按目录层级输出为 HTML；`index.md` 是目录首页。
 - `content/<id>/` 下非 md 文件：原样复制到 `dist/<id>/`，例如 `h5/`、CNAME、图片。
 - `src/` 与 `scripts/`：只负责路由、渲染、构建和分发，不承载内容真源。

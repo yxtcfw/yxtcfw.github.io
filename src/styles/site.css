@@ -1214,6 +1214,16 @@ body.kb-chat-page .kb-chat-suggestions[hidden] { display: none; }
   }
   @media (max-width: 640px) { font-size: 12px; }
 }
+/* 联想词条目要完整显示标题与命中片段，复用 reply-item 视觉但去掉单行截断。 */
+body.kb-chat-page .kb-chat-suggestion.kb-chat-reply-item,
+body.kb-chat-page .kb-chat-reply-items .kb-chat-reply-item {
+  display: block;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
 @utility kb-chat-suggestion-empty {
   @apply px-2 py-1.5 text-[12px];
   color: var(--color-muted);

@@ -16,7 +16,14 @@ import Breadcrumbs from './Breadcrumbs.astro';
 import { getContentSections } from '../content-sections.mjs';
 import { buildPageContext } from '../context-markdown.mjs';
 import { routeWithExpandedListSlots } from '../list-slot-markdown.mjs';
-import { getSiteConfigForPath, siteAiChat } from '../site.config.mjs';
+import {
+  ROOT_SITE_ID,
+  getSiteConfigForPath,
+  isValidSiteUrl,
+  loadSiteConfig,
+  siteAiChat,
+  siteOrigin,
+} from '../site.config.mjs';
 
 const { route } = Astro.props;
 const siteConfig = getSiteConfigForPath(Astro.url.pathname);
@@ -41,7 +48,13 @@ const aiChatDefaults = siteAiChat(siteConfig);
 const pageSummary = String(route?.summary || '').trim();
 const pageSections = getContentSections(route).filter((section) => section.level === 1);
 // 面包屑沿用统一路由真源，分发脚本会把 /hk/ 前缀重写到仓库根。
+// 首项「首页」在构建产物里指向 content/site.config.json 的 url（主站域名）；
+// 本地 dev 仍用站内根路径，避免把开发预览跳到生产域名。
 const breadcrumbItems = Array.isArray(route?.breadcrumbItems) ? route.breadcrumbItems : [];
+const rootSiteUrl = String(loadSiteConfig(ROOT_SITE_ID).url || '').trim();
+const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
+  ? `${siteOrigin(rootSiteUrl)}/`
+  : '/';
 ---
 
 <div
@@ -81,7 +94,7 @@ const breadcrumbItems = Array.isArray(route?.breadcrumbItems) ? route.breadcrumb
   <!-- 底部固定输入栏：上方是构建期路由面包屑，下方不再显示限制说明。
        联想词浮层独立于对话流，只在输入态出现；点击条目跳转，按回车/发送直接对话。 -->
   <div class="kb-chat-dock">
-    <Breadcrumbs items={breadcrumbItems} />
+    <Breadcrumbs items={breadcrumbItems} homeHref={breadcrumbHomeHref} />
     <div class="kb-chat-search">
       <div class="kb-chat-suggestions" id="kb-chat-suggestions" role="listbox" aria-label="站内联想词" hidden></div>
       <div class="kb-chat-composer">
@@ -863,6 +876,7 @@ const breadcrumbItems = Array.isArray(route?.breadcrumbItems) ? route.breadcrumb
             url: anchor?.id ? `${entry.item.url}#${anchor.id}` : entry.item.url,
             title: String(entry.item.title || ''),
             snippet: makeSnippet(entry.item, tokens),
+            summary: String(entry.item.summary || ''),
             source: anchor?.title || '',
           };
         });
@@ -901,7 +915,8 @@ const breadcrumbItems = Array.isArray(route?.breadcrumbItems) ? route.breadcrumb
         link.setAttribute('aria-selected', 'false');
         link.setAttribute('data-chat-suggestion', '');
         link.title = [item.title, item.source].filter(Boolean).join(' · ');
-        appendResultLine(link, item, tokens);
+        // 联想词浮层展示完整摘要，避免短片段把条目截得看不全；AI 上下文仍用精简片段。
+        appendResultLine(link, { ...item, snippet: item.summary || item.snippet }, tokens);
         link.addEventListener('click', (event) => {
           event.stopPropagation();
           closeSuggestions();

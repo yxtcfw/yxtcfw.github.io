@@ -255,14 +255,103 @@ function fileStamp() {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
-// 直接渲染当前浏览器可见页面：尺寸就是视口，不做 1280 宽或任何样式重绘。
+// html2canvas 对 <input> 的文字基线处理在移动端会偏移，克隆体里换成同尺寸文本块，
+// 保证导出图里的输入内容与浏览器可见效果一致。
+const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'email', 'tel', 'password', 'number']);
+
+function snapshotTextInputs() {
+  return [...document.querySelectorAll('input')].map((input) => {
+    const type = String(input.getAttribute('type') || 'text').toLowerCase();
+    const computed = window.getComputedStyle(input);
+    const placeholder = window.getComputedStyle(input, '::placeholder');
+    const rect = input.getBoundingClientRect();
+    return {
+      type,
+      value: input.value || '',
+      placeholder: input.getAttribute('placeholder') || '',
+      replace: TEXT_INPUT_TYPES.has(type) && rect.width > 0 && rect.height > 0,
+      placeholderColor: placeholder && placeholder.color ? placeholder.color : computed.color,
+      style: {
+        flex: computed.flex,
+        alignSelf: computed.alignSelf,
+        boxSizing: computed.boxSizing,
+        width: computed.width,
+        minWidth: computed.minWidth,
+        height: computed.height,
+        padding: computed.padding,
+        margin: computed.margin,
+        border: computed.border,
+        borderRadius: computed.borderRadius,
+        backgroundColor: computed.backgroundColor,
+        color: computed.color,
+        fontFamily: computed.fontFamily,
+        fontSize: computed.fontSize,
+        fontWeight: computed.fontWeight,
+        fontStyle: computed.fontStyle,
+        letterSpacing: computed.letterSpacing,
+        textAlign: computed.textAlign,
+        lineHeight: `${Math.max(1, Math.round(rect.height))}px`,
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'clip',
+      },
+    };
+  });
+}
+
+function restoreTextInputs(clonedDoc, snapshots) {
+  clonedDoc.querySelectorAll('input').forEach((input, index) => {
+    const snapshot = snapshots[index];
+    if (!snapshot || !snapshot.replace) return;
+    const text = snapshot.value
+      ? (snapshot.type === 'password' ? '•'.repeat(snapshot.value.length) : snapshot.value)
+      : snapshot.placeholder;
+    const textBlock = clonedDoc.createElement('div');
+    textBlock.textContent = text;
+    Object.assign(textBlock.style, snapshot.style);
+    if (!snapshot.value) textBlock.style.color = snapshot.placeholderColor;
+    input.parentNode?.replaceChild(textBlock, input);
+  });
+}
+
+// 气泡单卡存图不保留整屏高度：算出「顶栏 + 目标气泡 + 底栏」所需高度，
+// 克隆体里把目标气泡移到顶栏下方，并把固定顶栏/底栏/外框 reposition 到这张紧凑画布上。
+function bubbleCaptureLayout(focusBubbleId) {
+  if (!focusBubbleId) return null;
+  const bubble = document.querySelector(`[data-chat-bubble-id="${focusBubbleId}"]`);
+  if (!bubble) return null;
+  const rect = bubble.getBoundingClientRect();
+  const header = document.querySelector('header.kb-topbar');
+  const dock = document.querySelector('.kb-chat-dock');
+  const frame = document.querySelector('.kb-page-frame');
+  const headerRect = header?.getBoundingClientRect();
+  const dockRect = dock?.getBoundingClientRect();
+  const frameRect = frame?.getBoundingClientRect();
+  const inset = Number.parseFloat(window.getComputedStyle(document.body).getPropertyValue('--kb-frame-inset')) || 8;
+  const headerTop = headerRect ? headerRect.top : inset;
+  const headerHeight = headerRect ? headerRect.height : 0;
+  const dockHeight = dockRect ? dockRect.height : 0;
+  const bubbleTop = Math.ceil(headerTop + headerHeight + 18);
+  return {
+    bubbleRectTop: rect.top,
+    bubbleTop,
+    height: Math.ceil(bubbleTop + Math.max(1, rect.height) + dockHeight + 18),
+    dockHeight,
+    headerTop,
+    frameTop: frameRect ? frameRect.top : inset,
+  };
+}
+
+// 直接渲染当前浏览器可见页面：页面存图尺寸就是视口；气泡存图按目标气泡高度压缩外框。
 // focusBubbleId 非空时，克隆体里只保留目标气泡所在对话行，其余对话行与操作条隐藏，
 // 页面边框（HUD 顶栏 / 终端外框 / 底部输入栏）照常保留，得到「页面边框 + 单个气泡」的图。
 export async function renderVisiblePageCanvas({ focusBubbleId = '' } = {}) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const width = Math.max(1, Math.floor(window.innerWidth));
-  const height = Math.max(1, Math.floor(window.innerHeight));
+  const inputSnapshots = snapshotTextInputs();
+  const bubbleLayout = bubbleCaptureLayout(focusBubbleId);
+  const height = bubbleLayout ? bubbleLayout.height : Math.max(1, Math.floor(window.innerHeight));
   const scrollX = window.scrollX || window.pageXOffset || 0;
   const scrollY = window.scrollY || window.pageYOffset || 0;
   const bodyBg = window.getComputedStyle(document.body).backgroundColor;
@@ -285,6 +374,8 @@ export async function renderVisiblePageCanvas({ focusBubbleId = '' } = {}) {
     ignoreElements: (element) => element.tagName === 'SCRIPT',
     // 远程图片只允许在真实页面显示；截图克隆体里移除，避免跨域等待或污染画布。
     onclone: (clonedDoc) => {
+      // 输入文字必须在克隆体里改成普通文本块，避免移动端 <input> 基线偏移。
+      restoreTextInputs(clonedDoc, inputSnapshots);
       clonedDoc.querySelectorAll('img[src], video[src], iframe[src], source[src]').forEach((el) => {
         const src = el.getAttribute('src') || '';
         if (/^https?:\/\//i.test(src)) el.removeAttribute('src');
@@ -315,6 +406,30 @@ export async function renderVisiblePageCanvas({ focusBubbleId = '' } = {}) {
         clonedDoc.querySelectorAll('.kb-bubble-actions-outside').forEach((bar) => {
           bar.style.setProperty('visibility', 'hidden', 'important');
         });
+        // 紧凑外框：目标气泡移到顶栏下方，固定栏按压缩后的高度重新定位。
+        if (bubbleLayout) {
+          const target = clonedDoc.querySelector(`[data-chat-bubble-id="${focusBubbleId}"]`);
+          const row = target?.closest('.kb-chat-row');
+          if (row) {
+            row.style.setProperty('transform', `translateY(${bubbleLayout.bubbleTop - bubbleLayout.bubbleRectTop}px)`, 'important');
+          }
+          const header = clonedDoc.querySelector('header.kb-topbar');
+          if (header) {
+            header.style.setProperty('top', `${bubbleLayout.headerTop}px`, 'important');
+            header.style.setProperty('bottom', 'auto', 'important');
+          }
+          const dock = clonedDoc.querySelector('.kb-chat-dock');
+          if (dock) {
+            dock.style.setProperty('top', `${bubbleLayout.height - bubbleLayout.dockHeight}px`, 'important');
+            dock.style.setProperty('bottom', 'auto', 'important');
+          }
+          const frame = clonedDoc.querySelector('.kb-page-frame');
+          if (frame) {
+            frame.style.setProperty('top', `${bubbleLayout.frameTop}px`, 'important');
+            frame.style.setProperty('bottom', 'auto', 'important');
+            frame.style.setProperty('height', `${bubbleLayout.height - bubbleLayout.frameTop}px`, 'important');
+          }
+        }
       }
     },
   });
