@@ -1,10 +1,9 @@
-// 文章正文构建期分组：H1/H2/H3 是平级卡片层级，只决定卡片尺寸，均可以有 0/1/多个。
+// 文章正文构建期分组：只有 H1 作为右侧用户气泡；H2/H3 保留在左侧 AI 气泡正文内。
 // 不生成目录；对话卡由 ContentRoute 固定为页面首卡，与此处网格无关。
 // 纯 hast 变换，零客户端脚本、零网络、零真源写入。
 import path from 'node:path';
-import fs from 'node:fs';
 import { contentCardClasses } from './content-card.mjs';
-import { CONTENT_DIR, PROJECT_ROOT, parseContentFrontMatter } from './content-routes.mjs';
+import { CONTENT_DIR, PROJECT_ROOT } from './content-routes.mjs';
 import {
   cardMarkupNodes,
   cardMediaNode,
@@ -219,7 +218,7 @@ export function buildLinkedArticleCard({ href = '', title = '', summary = '', id
   ]);
 }
 
-export function buildImageArticleCard({ href = '', src = '', alt = '', id = '', summaryNodes = [] } = {}) {
+export function buildImageArticleCard({ href = '', src = '', alt = '', id = '', summaryNodes = [], headingText = '' } = {}) {
   const base = contentCardClasses({ kind: 'article' }).split(' ');
   const imageOnly = !hasRenderableContent(summaryNodes);
   const className = [
@@ -234,7 +233,8 @@ export function buildImageArticleCard({ href = '', src = '', alt = '', id = '', 
     ? { href, className, ariaLabel: `打开图片：${alt || src}` }
     : { className, role: 'button', tabIndex: 0, ariaLabel: alt || src };
   return element(href ? 'a' : 'section', props, [
-    cardMediaNode({ kind: 'image', src, alt }, id),
+    cardMediaNode({ kind: 'image', src, alt }, ''),
+    ...(String(headingText ?? '').trim() ? [element('h3', id ? { id } : {}, [textNode(String(headingText).trim())])] : []),
     ...(imageOnly ? [] : [element('p', { className: ['card-note', 'kb-card-note'] }, summaryNodes)]),
   ]);
 }
@@ -293,29 +293,10 @@ function sourceFileContext(file) {
   };
 }
 
-// 从文件 front matter 读取页面标题，作为用户气泡文本（与 [slug].astro 的 route.title 同源）。
-function titleFromFile(file) {
-  const raw = String(file?.path ?? file?.history?.[0] ?? '');
-  if (!raw) return '';
-  const candidates = path.isAbsolute(raw)
-    ? [raw]
-    : [path.resolve(PROJECT_ROOT, raw), path.resolve(CONTENT_DIR, raw)];
-  const target = candidates.find((candidate) => {
-    const relative = path.relative(CONTENT_DIR, candidate).split(path.sep).join('/');
-    return relative && !relative.startsWith('..') && !path.isAbsolute(relative);
-  }) ?? candidates[0];
-  try {
-    const meta = parseContentFrontMatter(fs.readFileSync(target, 'utf8')).meta;
-    return String(meta.title || '').trim();
-  } catch (_) {
-    return '';
-  }
-}
-
 // ---- 对话气泡包装（整页对话流）----
-// 所有内容标题（H1/H2/H3）作为右侧用户提问气泡，对应正文与列表插槽作为左侧助手回复气泡。
+// 只有 H1 作为右侧用户提问气泡；H2/H3 是 AI 回复气泡内的语义标题，正文与列表插槽仍为左侧助手回复。
 // 卡片节点本身追加 bubble class 充当气泡外壳，避免「气泡内再套卡片」的框中框；
-// H2/H3 的锚点 id 迁到用户标题气泡内的语义标题上，导览/搜索锚点仍可滚到对应提问。
+// H1 的锚点 id 放在用户标题气泡内，H2/H3 的 id 保留在正文气泡标题上。
 const USER_BUBBLE_CLASSES = ['kb-chat-bubble', 'kb-chat-bubble-user', 'kb-thread-bubble', 'kb-thread-bubble-user'];
 const ASSISTANT_BUBBLE_CLASSES = ['kb-chat-bubble', 'kb-chat-bubble-assistant', 'kb-thread-bubble', 'kb-thread-bubble-assistant'];
 
@@ -345,17 +326,9 @@ function markBodyBubble(node) {
   return node;
 }
 
-// 页面标题用户气泡：右侧提问气泡，只放标题文本，模拟用户向助手发起的提问。
-export function buildUserTitleBubble(text) {
-  const bubble = element('div', {
-    className: ['kb-thread-bubble', 'kb-thread-bubble-user', 'kb-chat-bubble', 'kb-chat-bubble-user'],
-  }, [textNode(String(text ?? '').trim())]);
-  return wrapThreadRow(bubble, 'user');
-}
-
-// 章节标题用户气泡：保留语义标题与锚点 id，正文助手气泡不再重复标题。
-export function buildUserHeadingBubble({ text = '', id = '', tag = 'h2' } = {}) {
-  const heading = element(tag, id ? { id } : {}, [textNode(String(text ?? '').trim())]);
+// 正文 H1 用户气泡：右侧提问气泡，H1 保留语义标题与锚点 id，模拟用户向助手发起的提问。
+export function buildUserTitleBubble({ text = '', id = '' } = {}) {
+  const heading = element('h1', id ? { id } : {}, [textNode(String(text ?? '').trim())]);
   const bubble = element('div', {
     className: [
       'kb-thread-bubble', 'kb-thread-bubble-user', 'kb-chat-bubble', 'kb-chat-bubble-user',
@@ -453,12 +426,9 @@ export default function rehypeArticleSections() {
     // 每项记录 kind：'row' 已是完整对话行（H1 标题气泡/引导气泡），其余为待包装的卡片节点。
     const gridCards = [];
     const introNodes = [];
-    const hasH1 = events.some((event) => event.type === 'h1');
 
     if (events.length === 0) {
-      // 无标题事件也要把用户气泡与散落正文包装成对话流；无内容时保持原样。
-      const metaTitle = titleFromFile(file);
-      if (metaTitle) gridCards.push({ node: buildUserTitleBubble(metaTitle), kind: 'row' });
+      // 无标题事件只把正文包成助手气泡；frontmatter title 只留在元数据，不进对话内容。
       if (children.length) {
         const prose = asBubble(
           element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card'] }, transformNodes(children)),
@@ -474,11 +444,6 @@ export default function rehypeArticleSections() {
         tree.children = finalizeNodes(children);
       }
       return;
-    }
-    // 无 H1 的页面（如合集首页）用 frontmatter title 补一条用户气泡，保证每页都有"提问"。
-    if (!hasH1) {
-      const metaTitle = titleFromFile(file);
-      if (metaTitle) gridCards.push({ node: buildUserTitleBubble(metaTitle), kind: 'row' });
     }
     let cursor = 0;
 
@@ -510,41 +475,34 @@ export default function rehypeArticleSections() {
       heading.properties = { ...(heading.properties ?? {}), id };
 
       if (event.type === 'h1') {
-        // 标题做用户气泡：正文 MD 的 H1 文本即"提问"；引导正文作为紧随其后的助手气泡。
-        // 用 frontmatter title 优先（与页面 title 同源），缺失时回退到 H1 文本。
-        const metaTitle = titleFromFile(file);
-        const titleText = metaTitle || nodeTextValue(heading).trim() || title;
-        gridCards.push({ node: buildUserTitleBubble(titleText), kind: 'row' });
+        // H1 正文标题即"提问"并承载锚点，导览文案与 target id 都取同一个 H1。
+        // frontmatter title 只作为页面元数据，不补进正文或对话流。
+        gridCards.push({ node: buildUserTitleBubble({ text: title, id }), kind: 'row' });
         buildIntroAssistantBubble(bodyNodes).forEach((node) => gridCards.push({ node, kind: 'row' }));
         continue;
       }
 
       if (event.type === 'h2') {
-        gridCards.push({ node: buildUserHeadingBubble({ text: title, id, tag: 'h2' }), kind: 'row' });
-        if (hasRenderableContent(bodyNodes) || hasTitleBackground(parsed) || isMediaTitle(parsed)) {
-          gridCards.push({
-            node: markBodyBubble(buildArticleSectionCard({
-              children: bodyNodes,
-              index: seen.size,
-              label: title,
-              title,
-              variant: articleSectionVariant(bodyNodes),
-              heading,
-            })),
-            kind: 'assistant',
-          });
-        }
+        // H2 标题作为 AI 正文气泡内的语义标题，锚点 id 随标题保留。
+        gridCards.push({
+          node: markBodyBubble(buildArticleSectionCard({
+            children: [heading, ...bodyNodes],
+            index: seen.size,
+            label: title,
+            title,
+            variant: articleSectionVariant(bodyNodes),
+            heading,
+          })),
+          kind: 'assistant',
+        });
         continue;
       }
 
-      // H3 小卡：标题先做用户气泡，正文保留背景/图片/链接/prose 四类助手卡变体。
+      // H3 小卡：标题进入 AI 正文气泡，正文保留背景/图片/链接/prose 四类助手卡变体。
       const extracted = extractCardBackground(bodyNodes, parsed, heading);
       const nodes = extracted.nodes;
       const effectiveParsed = extracted.parsed;
       const summaryText = nodes.map(nodeText).join('').trim();
-
-      gridCards.push({ node: buildUserHeadingBubble({ text: title, id, tag: 'h3' }), kind: 'row' });
-      if (!hasRenderableContent(nodes) && !hasTitleBackground(effectiveParsed) && !isMediaTitle(effectiveParsed)) continue;
 
       let subcard;
       if (shouldUseTitleBackground(effectiveParsed, nodes, heading)) {
@@ -552,20 +510,21 @@ export default function rehypeArticleSections() {
           parsed: effectiveParsed,
           heading,
           nodes: bodyNodes,
-          id: '',
-          showHeading: false,
+          id,
+          showHeading: true,
         });
       } else if (isMediaTitle(effectiveParsed)) {
         subcard = buildImageArticleCard({
           href: effectiveParsed.href,
           src: effectiveParsed.src,
           alt: effectiveParsed.alt || title,
-          id: '',
+          id,
           summaryNodes: cardMarkupNodes(summaryText),
+          headingText: title,
         });
       } else {
         subcard = buildArticleSubcard({
-          children: nodes,
+          children: [heading, ...nodes],
           index: seen.size,
           title,
           variant: articleSectionVariant(nodes),

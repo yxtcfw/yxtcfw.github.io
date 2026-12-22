@@ -1,7 +1,7 @@
 ---
 // content 目录统一页面呈现：整页就是一条 AI 对话流。
 // 标题（H1/frontmatter title）由 rehype 渲染成右侧用户气泡，各章节（H2/H3）与列表插槽
-// 渲染成左侧助手气泡；开场引导气泡与底部固定输入栏由 ChatDialogCard 提供。
+// 渲染成左侧助手气泡；页面总结气泡与底部固定输入栏由 ChatDialogCard 提供。
 // 提问后生成用户气泡 + 助手搜索结果气泡，追加到整页对话流末尾；打开时默认停在最新一条。
 // 列表内容由 Markdown 中的 {% lists /%} / {% pages /%} 占位符驱动，页面不自动追加卡片。
 import ChatDialogCard from './ChatDialogCard.astro';

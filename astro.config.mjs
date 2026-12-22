@@ -26,7 +26,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-  // 先替换列表占位符，再把 H2/H3 文章化、代码块卡片化；外链插件放末尾。
+  // 先替换列表占位符，再把 H1 用户气泡化、H2/H3 留在 AI 正文；代码块保持原始 pre/code，外链插件放末尾。
   markdown: {
     // Astro 7 默认改用 Sätteri；保留 unified pipeline 以继续支持现有 remark/rehype 插件。
     processor: unified({

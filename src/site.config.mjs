@@ -10,9 +10,10 @@ import {
   getSiteConfigForPath,
   getSiteIdForPath,
   loadSiteConfig,
+  normalizeAiChat,
 } from './site-loader.mjs';
 
-export { getSiteConfigForPath, getSiteIdForPath, loadSiteConfig, ROOT_SITE_ID };
+export { getSiteConfigForPath, getSiteIdForPath, loadSiteConfig, normalizeAiChat, ROOT_SITE_ID };
 
 const PLACEHOLDER_SITE_URL = 'https://example.com';
 
@@ -81,6 +82,13 @@ export function siteFooter(site = DEFAULT_SITE) {
 export const SITE_BRAND = siteBrand();
 export const NAV_ITEMS = siteNavItems();
 export const SITE_FOOTER = siteFooter();
+
+// AI 对话只暴露白名单配置给浏览器；真实密钥必须留在服务端环境变量或用户本机油猴脚本中。
+export function siteAiChat(site = DEFAULT_SITE) {
+  return normalizeAiChat(site?.aiChat);
+}
+
+export const AI_CHAT = siteAiChat();
 
 // 站外地址判定：http(s) 绝对 URL 或显式的 external 标记。
 export function isExternalNavItem(item) {

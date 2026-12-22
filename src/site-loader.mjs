@@ -47,6 +47,53 @@ function normalizeFooter(value, name) {
   };
 }
 
+// AI 对话配置只保存非敏感字段；apiKey / token / secret 等严禁进入静态产物。
+// 白名单之外一律丢弃，命中敏感字段名直接构建期失败，避免误配置被带进公开仓库。
+const AI_CHAT_MODES = new Set(['auto', 'bridge', 'proxy', 'local']);
+const AI_CHAT_FORBIDDEN = new Set(['apikey', 'token', 'secret', 'authorization', 'accesstoken', 'accesskey', 'password', 'credential']);
+
+function safeAiEndpoint(value) {
+  const endpoint = String(value ?? '').trim() || '/api/chat';
+  // 同源相对路径优先；绝对地址只允许 https，http 仅放行本机开发端口。
+  if (/^\/(?!\/)/.test(endpoint)) return endpoint;
+  if (/^https:\/\//i.test(endpoint)) return endpoint;
+  if (/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/?#]|$)/i.test(endpoint)) return endpoint;
+  throw new Error(`aiChat.endpoint 必须使用同源相对路径或 https 地址：${endpoint}`);
+}
+
+export function normalizeAiChat(value, name = 'site.config.json') {
+  if (value === undefined || value === null) {
+    return Object.freeze({
+      enabled: false,
+      mode: 'auto',
+      provider: 'openai-compatible',
+      endpoint: '/api/chat',
+      model: '',
+      stream: false,
+      systemPrompt: '',
+      timeoutMs: 30000,
+    });
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`站点配置 aiChat 必须是对象：${name}`);
+  }
+  const forbidden = Object.keys(value).find((key) => AI_CHAT_FORBIDDEN.has(key.toLowerCase()));
+  if (forbidden) throw new Error(`站点配置 aiChat 禁止保存密钥字段 ${forbidden}：${name}`);
+
+  const mode = String(value.mode ?? 'auto').trim().toLowerCase();
+  const timeout = Number(value.timeoutMs);
+  return Object.freeze({
+    enabled: value.enabled === true,
+    mode: AI_CHAT_MODES.has(mode) ? mode : 'auto',
+    provider: String(value.provider ?? 'openai-compatible').trim() || 'openai-compatible',
+    endpoint: safeAiEndpoint(value.endpoint),
+    model: String(value.model ?? '').trim(),
+    stream: value.stream === true,
+    systemPrompt: String(value.systemPrompt ?? '').trim(),
+    timeoutMs: Number.isFinite(timeout) ? Math.min(120000, Math.max(1000, Math.round(timeout))) : 30000,
+  });
+}
+
 function readConfig(file, requestedId) {
   if (!fs.existsSync(file)) throw new Error(`缺少站点配置：${file}`);
   let doc;
@@ -88,6 +135,7 @@ function readConfig(file, requestedId) {
     footer: normalizeFooter(doc.footer, name),
     h5: Array.isArray(doc.h5) ? doc.h5.map(String) : [],
     seo: doc.seo && typeof doc.seo === 'object' ? doc.seo : {},
+    aiChat: normalizeAiChat(doc.aiChat, file),
     configFile: file,
   };
 }

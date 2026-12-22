@@ -19,6 +19,12 @@ function scalar(value) {
   return trimmed;
 }
 
+function stringList(value) {
+  return Array.isArray(value)
+    ? value.map((item) => String(item).trim()).filter(Boolean)
+    : [];
+}
+
 export function parseContentFrontMatter(raw) {
   const text = String(raw ?? '');
   const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n/);
@@ -55,7 +61,7 @@ function humanizeSegment(segment) {
     .trim() || '未命名';
 }
 
-// 正文 H1 只用于首卡渲染与卡片背景；页面标题、摘要统一来自 frontmatter。
+// 正文 H1 只用于首卡渲染与卡片背景；页面元数据统一来自 frontmatter 七字段。
 export function firstBodyHeading(body) {
   for (const line of String(body ?? '').split(/\r?\n/)) {
     const match = line.match(/^\s*#\s+(.+?)\s*#*\s*$/);
@@ -101,11 +107,18 @@ function routeForFile(file) {
     contentRel: relative.replace(/\.md$/, ''),
     url: routeUrl(urlSegments),
     slug: urlSegments.join('/'),
-    kind: isIndex ? 'list' : (meta.kind === 'list' ? 'list' : 'entry'),
+    kind: isIndex ? 'list' : 'entry',
     collection: collectionSegments.join('/'),
     title: String(meta.title ?? '').trim() || humanizeSegment(parts[parts.length - 1]),
+    // 原始 Markdown 作为页面上下文与 MD 合并导出的唯一真源；frontmatter 不重复写入正文。
+    rawBody: String(body ?? ''),
     hero,
     summary: String(meta.summary ?? '').trim(),
+    category: String(meta.category ?? '').trim(),
+    tags: stringList(meta.tags),
+    keywords: stringList(meta.keywords),
+    date: String(meta.date ?? '').trim(),
+    author: String(meta.author ?? '').trim(),
     meta,
     breadcrumbItems: [],
   };

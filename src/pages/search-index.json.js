@@ -11,9 +11,7 @@ export function GET() {
     .map((route) => ({
       title: String(route.title || ''),
       summary: String(route.summary || ''),
-      tags: Array.isArray(route.meta?.tags)
-        ? route.meta.tags.map((tag) => String(tag))
-        : [],
+      tags: route.tags,
       url: route.url,
       sections: getContentSections(route),
     }));

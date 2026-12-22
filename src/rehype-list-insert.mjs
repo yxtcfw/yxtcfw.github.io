@@ -78,8 +78,8 @@ export function parseListDirective(raw, context = {}) {
   return { name, collection, limit: null };
 }
 
-// 插入条目标题层级：lists 与 pages 统一 h2；标题只做用户气泡，不再做整卡链接。
-export function renderCard(card, headingTag = 'h2') {
+// 插入条目标题层级：lists 与 pages 统一 h1；标题只做用户气泡，不再做整卡链接。
+export function renderCard(card, headingTag = 'h1') {
   const parsed = parseCardTitle(card.title);
   const titleText = parsed.label || parsed.alt || card.title || '未命名条目';
   const href = String(card.href || '').trim();
@@ -93,14 +93,14 @@ export function renderCard(card, headingTag = 'h2') {
   }, [titleBubble]);
 
   const summaryChildren = [
-    element('p', { className: ['card-note', 'kb-card-note', 'kb-list-summary'] }, cardMarkupNodes(summarySource)),
+    element('p', { className: ['kb-list-summary'] }, cardMarkupNodes(summarySource)),
     href
       ? element('p', { className: ['kb-list-source'] }, [
         element('a', {
           href,
           className: ['kb-list-source-link'],
-          ariaLabel: `查看原文：${titleText}`,
-        }, [textNode('查看原文')]),
+          ariaLabel: `查看全文：${titleText}`,
+        }, [textNode('查看全文')]),
       ])
       : null,
   ].filter(Boolean);
@@ -122,7 +122,7 @@ function pagesNodes({ collection }) {
     .map((entry) => toContentCard({
       title: cardTitleWithHeroImage(entry),
       summary: entry.summary || '暂无摘要',
-      footPrimary: String(entry.meta.published_at ?? ''),
+      footPrimary: String(entry.date ?? ''),
       footSecondary: '',
       ariaLabel: `阅读正文：${entry.title}`,
       href: entry.url,

@@ -1,67 +1,18 @@
-// 助手气泡 / 视口对话 → 科幻 HUD PNG。
-// 纯浏览器端实现：读取气泡可见文字与计算样式，Canvas 绘制并下载。
-// 两种导出：
-//   1) 单气泡（每条 AI 回复右上角相机）：renderAssistantBubbleImage → 1280×720 科幻 HUD 卡。
-//   2) 视口对话（顶部 HUD 相机）：renderConversationImage → 1280×N 长图，只拼接当前窗口实际可见的对话内容。
-// 视觉与前端气泡逐项对齐：半透明深蓝网格底、荧光青边框/四角装饰、扫描线、
-// SYSTEM // PROMPT 顶栏 + 时间戳、✦ 头像 + 站点名、欢迎语、分组标签、荧光文字链接。
-// 颜色全部从气泡 DOM 的计算样式读取，前端改样式时导出图自动跟随；不改对话内容、不联网。
+// 页面 / 气泡存图：直接把浏览器当前真实页面渲染成 PNG。
+// 使用 html2canvas 读取实际 DOM 与计算样式，不使用独立 canvas 样式卡，不重绘气泡、边框、字体或颜色。
+//   - 顶部 HUD 相机：保存当前窗口可见页面（含 HUD 顶栏、终端外框、对话内容与底部输入栏）。
+//   - 每条 AI 气泡相机：先把该气泡滚动到可视区，再保存同一套页面外框与该气泡内容。
+// 复制气泡内容改用 collectAssistantMarkdown()，与页面可见结构和正常 Markdown 契约同源。
+// collectAssistantContent() 仅保留给导出取文等纯文本口径复用。
 
-const WIDTH = 1280;
-const HEIGHT = 720;
-const BODY_MAX_ROWS = 11;
-
-const PAD = 56;          // 画布到气泡边框的留白
-const INNER = 44;        // 气泡边框到内容的留白
-const CORNER_FILL = 40;  // 四角装饰线长度
-
-// 兜底色：仅在无法读取计算样式（如脱离页面调用）时使用，值与 site.css 一致。
-const FALLBACK = {
-  bg: 'rgba(6,17,31,0.76)',
-  border: 'rgba(77,226,255,0.42)',
-  ink: '#e8faff',
-  link: '#7ce9ff',
-  cyan: '#4de2ff',
-  muted: 'rgba(127,155,176,0.92)',
-  grid: 'rgba(77,226,255,0.055)',
-  glow: 'rgba(77,226,255,0.14)',
-};
-
-const SANS = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-
-// 从气泡元素读取真实计算样式，保证导出图与前端显示一致。
-function readTheme(bubble) {
-  const style = bubble ? window.getComputedStyle(bubble) : null;
-  const pick = (selector, prop, fallback) => {
-    const el = bubble?.querySelector(selector);
-    const value = el ? window.getComputedStyle(el)[prop] : '';
-    return value || fallback;
-  };
-  return {
-    bg: style?.backgroundColor || FALLBACK.bg,
-    border: style?.borderTopColor || FALLBACK.border,
-    ink: pick('.kb-chat-welcome-text', 'color', FALLBACK.ink),
-    link: pick('.kb-chat-welcome-link', 'color', FALLBACK.link),
-    cyan: pick('.kb-chat-hud-topline', 'color', FALLBACK.cyan),
-    label: pick('.kb-chat-welcome-label', 'color', FALLBACK.cyan),
-    name: pick('.kb-chat-reply-label', 'color', FALLBACK.ink),
-    avatar: pick('.kb-chat-reply-avatar', 'color', FALLBACK.cyan),
-    time: pick('.kb-chat-hud-time', 'color', FALLBACK.muted),
-    foot: FALLBACK.muted,
-    grid: FALLBACK.grid,
-    glow: FALLBACK.glow,
-  };
-}
+import html2canvas from 'html2canvas-pro';
 
 function cleanText(node) {
-  // 同时接受 DOM 节点与纯字符串：leadingTitle 拼好的是字符串，其余调用传的是节点。
   const raw = typeof node === 'string' ? node : String(node?.textContent || '');
   return raw.replace(/\s+/g, ' ').trim();
 }
 
 // 搜索结果链接内部是「标题 · 片段 · 来源」三段，标题本身可能被 <mark> 拆成多个节点。
-// 只取第一个独立分隔符前的节点文本，既保留完整标题，又不会把长片段带进提示图。
 function leadingTitle(link) {
   let text = '';
   for (const node of link.childNodes) {
@@ -71,120 +22,37 @@ function leadingTitle(link) {
   return cleanText(text);
 }
 
-function stamp() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-}
-
-function fileStamp() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-}
-
-// 顶部 HUD 相机取「当前窗口真正看得见」的范围：固定顶栏下沿到输入栏上沿，
-// 再与终端边框取交集。气泡/内容块只要与这段可视区相交就纳入导出，滚动后范围自动变化。
-export function getVisibleViewportBounds() {
-  const header = document.querySelector('header.kb-topbar');
-  const dock = document.querySelector('.kb-chat-dock');
-  const frame = document.querySelector('.kb-page-frame');
-  const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-  const dockTop = dock ? dock.getBoundingClientRect().top : window.innerHeight;
-  const frameRect = frame ? frame.getBoundingClientRect() : null;
-  const top = Math.max(0, headerBottom, frameRect ? frameRect.top : 0);
-  const bottom = Math.min(window.innerHeight, dockTop, frameRect ? frameRect.bottom : window.innerHeight);
-  return { top, bottom: Math.max(top + 1, bottom) };
-}
-
-function isVisibleElement(el, bounds) {
-  if (!el || !bounds) return true;
-  if (!el.getClientRects || !el.getClientRects().length) return false;
-  const rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
-  const style = window.getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
-  return rect.bottom > bounds.top && rect.top < bounds.bottom;
-}
-
-// 兜底取可见文字：按文本节点的真实行盒判断，避免把滚出视口的段落带进导出图。
-function visibleText(el, bounds) {
-  if (!el || !bounds) return cleanText(el);
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-      const parent = node.parentElement;
-      if (!parent) return NodeFilter.FILTER_REJECT;
-      if (parent.closest('script, style, [hidden], .kb-chat-hud-topline, .kb-chat-reply-head, .kb-chat-save-image, .kb-chat-copy-image, .kb-bubble-actions, .kb-chat-thinking, .kb-bubble-save, .kb-save-feedback')) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  const chunks = [];
-  let node;
-  while ((node = walker.nextNode())) {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const visible = Array.from(range.getClientRects())
-      .some((rect) => rect.width > 0 && rect.height > 0 && rect.bottom > bounds.top && rect.top < bounds.bottom);
-    if (visible) chunks.push(node.nodeValue);
-  }
-  return cleanText(chunks.join(' '));
-}
-
-// cloneNode 后元素顺序与源节点一致，建立映射即可在克隆体上摘除 UI 控件，同时用源节点量测可见性。
-function mapCloneToOriginal(clone, original) {
-  const map = new WeakMap();
-  const cloneWalker = document.createTreeWalker(clone, NodeFilter.SHOW_ELEMENT);
-  const originalWalker = document.createTreeWalker(original, NodeFilter.SHOW_ELEMENT);
-  let cloneNode;
-  while ((cloneNode = cloneWalker.nextNode())) {
-    const originalNode = originalWalker.nextNode();
-    if (!originalNode) break;
-    map.set(cloneNode, originalNode);
-  }
-  return map;
-}
-
-// 通用内容提取：适配三类 AI 气泡——欢迎气泡、正文/列表气泡、搜索回复气泡。
-// 返回 [{ kind:'lead'|'label'|'item', text, href }]，供单气泡图与视口对话图复用。
-// visibleOnly=true 时只返回与 viewport 相交的内容块；单气泡存图不传该参数，行为不变。
-export function collectAssistantContent(bubble, options = {}) {
+// 气泡复制口径：保留标题层级、摘要、链接显示文字与正文；去掉操作条和纯操作文案。
+export function collectAssistantContent(bubble) {
   if (!bubble) return [];
-  const visibleOnly = options.visibleOnly === true;
-  const bounds = options.viewport || null;
   const clone = bubble.cloneNode(true);
-  const sourceMap = visibleOnly ? mapCloneToOriginal(clone, bubble) : null;
   clone.querySelectorAll('.kb-chat-hud-topline, .kb-chat-reply-head, .kb-chat-save-image, .kb-chat-copy-image, .kb-bubble-actions, .kb-chat-thinking, .kb-bubble-save, .kb-save-feedback').forEach((el) => el.remove());
-  const vis = (el) => !visibleOnly || isVisibleElement(sourceMap?.get(el) || el, bounds);
 
   const segments = [];
-  const intro = clone.querySelector('.kb-chat-welcome-text');
-  if (intro && vis(intro)) segments.push({ kind: 'lead', text: cleanText(intro) });
-
   clone.querySelectorAll('.kb-chat-welcome-group').forEach((group) => {
-    if (!vis(group)) return;
     const label = cleanText(group.querySelector('.kb-chat-welcome-label')) || '信息';
-    const lines = Array.from(group.querySelectorAll('a')).filter(vis).map(cleanText).filter(Boolean);
+    const texts = Array.from(group.querySelectorAll(':scope > .kb-chat-welcome-text'))
+      .map(cleanText).filter(Boolean);
+    const lines = Array.from(group.querySelectorAll('a')).map(cleanText).filter(Boolean);
+    if (texts.length) {
+      segments.push({ kind: 'label', text: label });
+      texts.forEach((text) => segments.push({ kind: 'lead', text }));
+    }
     if (lines.length) segments.push({ kind: 'group', label, lines });
   });
 
-  // 搜索结果：只取标题，避免长片段堆叠遮住底部信息。
   const results = Array.from(clone.querySelectorAll('.kb-chat-reply-item'))
-    .filter(vis)
     .map(leadingTitle)
     .filter(Boolean)
     .slice(0, 5);
   if (results.length) segments.push({ kind: 'group', label: '检索结果', lines: results });
 
   const notice = clone.querySelector('.kb-chat-reply-empty, .kb-chat-failure-text');
-  if (notice && vis(notice)) segments.push({ kind: 'lead', text: cleanText(notice) });
+  if (notice) segments.push({ kind: 'lead', text: cleanText(notice) });
 
-  // 正文 / 列表气泡：按块级元素逐段提取，保留标题层级与链接，去掉「查看原文」这类纯操作文字。
   if (!segments.length) {
     const blocks = Array.from(clone.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, pre, td, th, a, .kb-list-summary'))
       .filter((el) => {
-        if (!vis(el)) return false;
-        // 跳过已由更外层块包含的重复文本节点：只保留自身含文本且没有同级块级子元素的节点。
         if (el.closest('pre') && el.tagName !== 'PRE') return false;
         return Boolean(cleanText(el));
       });
@@ -192,7 +60,7 @@ export function collectAssistantContent(bubble, options = {}) {
     blocks.forEach((el) => {
       const text = cleanText(el);
       if (!text || seen.has(text)) return;
-      if (/^(查看原文|存图|已保存|保存失败|生成中)/.test(text)) return;
+      if (/^(查看全文|查看原文|存图|已保存|保存失败|生成中|复制中|已复制|复制失败)/.test(text)) return;
       seen.add(text);
       const tag = el.tagName.toLowerCase();
       if (/^h[1-4]$/.test(tag)) segments.push({ kind: 'label', text });
@@ -202,531 +70,310 @@ export function collectAssistantContent(bubble, options = {}) {
   }
 
   if (!segments.length) {
-    const text = visibleOnly ? visibleText(bubble, bounds) : cleanText(clone);
+    const text = cleanText(clone);
     if (text) segments.push({ kind: 'lead', text });
   }
   return segments;
 }
 
-function wrapText(ctx, text, maxWidth, maxLines) {
-  const chars = Array.from(String(text || ''));
+// 气泡复制口径：把当前气泡 DOM 转成正常 Markdown，而不是只取可见纯文本。
+// 覆盖标题、段落、列表、表格、代码块、引用、水平线、链接、加粗、行内代码与图片；
+// 页面导览 / 参考来源这类带标签的区块按「**标签** + 列表」输出，方便直接粘到任意 AI 继续对话。
+const NODE_TEXT = 3;
+const NODE_ELEMENT = 1;
+const COPY_REMOVE_SELECTOR = [
+  '.kb-chat-hud-topline',
+  '.kb-chat-reply-head',
+  '.kb-chat-save-image',
+  '.kb-chat-copy-image',
+  '.kb-bubble-actions',
+  '.kb-bubble-actions-outside',
+  '.kb-chat-thinking',
+  '.kb-bubble-save',
+  '.kb-save-feedback',
+  'img.kb-title-bg-image',
+  'img[alt=""]',
+].join(',');
+
+function escapeInlineText(text) {
+  return String(text || '').replace(/([\\`*_[\]])/g, '\\$1');
+}
+
+function safeMarkdownHref(raw) {
+  const href = String(raw || '').trim();
+  if (!href) return '';
+  if (/^https?:\/\//i.test(href)) return href;
+  if (/^\/(?!\/)/.test(href)) return href;
+  if (/^#/.test(href)) return href;
+  return '';
+}
+
+function inlineMarkdown(node) {
+  if (node.nodeType === NODE_TEXT) return escapeInlineText(node.nodeValue || '');
+  if (node.nodeType !== NODE_ELEMENT) return '';
+  const tag = node.tagName.toLowerCase();
+  const children = () => Array.from(node.childNodes).map(inlineMarkdown).join('');
+
+  if (tag === 'a') {
+    // 卡片气泡的根节点可能包着整块块级内容，链接文字需要压成单行再输出。
+    const label = (children() || cleanText(node)).replace(/\s+/g, ' ').trim();
+    const href = safeMarkdownHref(node.getAttribute('href') || '');
+    return href ? `[${label}](${href})` : label;
+  }
+  if (tag === 'strong' || tag === 'b') {
+    const text = children();
+    return text ? `**${text}**` : '';
+  }
+  if (tag === 'em' || tag === 'i') {
+    const text = children();
+    return text ? `*${text}*` : '';
+  }
+  if (tag === 'code') {
+    const text = children() || cleanText(node);
+    return text ? `\`${text}\`` : '';
+  }
+  if (tag === 'br') return '\n';
+  if (tag === 'img') {
+    const alt = cleanText(node.getAttribute('alt') || '');
+    const src = safeMarkdownHref(node.getAttribute('src') || '');
+    return alt && src ? `![${alt}](${src})` : alt;
+  }
+  return children();
+}
+
+function tableMarkdown(table) {
+  const rows = Array.from(table.querySelectorAll('tr')).map((tr) =>
+    Array.from(tr.children).map((cell) =>
+      inlineMarkdown(cell).replace(/\n+/g, ' ').replace(/\|/g, '\\|').trim()
+    )
+  );
+  if (!rows.length) return '';
+  const head = rows[0];
+  const lines = [
+    `| ${head.join(' | ')} |`,
+    `| ${head.map(() => '---').join(' | ')} |`,
+  ];
+  rows.slice(1).forEach((row) => lines.push(`| ${row.join(' | ')} |`));
+  return lines.join('\n');
+}
+
+function listMarkdown(list, ordered, depth = 0) {
   const lines = [];
-  let index = 0;
-
-  while (index < chars.length && lines.length < maxLines) {
-    let line = '';
-    while (index < chars.length) {
-      const next = line + chars[index];
-      if (line && ctx.measureText(next).width > maxWidth) break;
-      line = next;
-      index += 1;
-    }
-    if (line) lines.push(line);
-  }
-
-  if (index < chars.length && lines.length) {
-    let last = lines[lines.length - 1];
-    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
-      last = last.slice(0, -1);
-    }
-    lines[lines.length - 1] = `${last}…`;
-  }
-  return lines;
-}
-
-// 气泡路径：12px 圆角，左下角收到 4px（与 kb-chat-bubble-assistant 一致）。
-function bubblePath(ctx, x, y, width, height) {
-  const r = 12;
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + width - r, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-  ctx.lineTo(x + width, y + height - r);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  ctx.lineTo(x + r, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function corner(ctx, x, y, dx, dy, theme) {
-  ctx.strokeStyle = theme.cyan;
-  ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.68;
-  ctx.beginPath();
-  ctx.moveTo(x + dx * CORNER_FILL, y);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x, y + dy * CORNER_FILL);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-}
-
-function drawBackdrop(ctx, theme) {
-  // 画布外底：与页面一致的深蓝，让半透明气泡有承接。
-  const base = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-  base.addColorStop(0, '#f5f7fb');
-  base.addColorStop(1, '#e7ecf3');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // 气泡本体：放大版助手气泡，半透明深蓝底 + 网格 + 径向光晕。
-  const x = PAD;
-  const y = PAD;
-  const w = WIDTH - PAD * 2;
-  const h = HEIGHT - PAD * 2;
-  ctx.save();
-  bubblePath(ctx, x, y, w, h);
-  ctx.clip();
-  ctx.fillStyle = '#06111f';
-  ctx.fillRect(x, y, w, h);
-  ctx.globalAlpha = 0.76;
-  ctx.fillStyle = theme.bg;
-  ctx.fillRect(x, y, w, h);
-  ctx.globalAlpha = 1;
-
-  const glow = ctx.createRadialGradient(x + w * 0.82, y, 0, x + w * 0.82, y, w * 0.62);
-  glow.addColorStop(0, theme.glow);
-  glow.addColorStop(1, 'rgba(77,226,255,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(x, y, w, h);
-
-  ctx.strokeStyle = theme.grid;
-  ctx.lineWidth = 1;
-  for (let gx = x; gx <= x + w; gx += 32) {
-    ctx.beginPath();
-    ctx.moveTo(gx, y);
-    ctx.lineTo(gx, y + h);
-    ctx.stroke();
-  }
-  for (let gy = y; gy <= y + h; gy += 32) {
-    ctx.beginPath();
-    ctx.moveTo(x, gy);
-    ctx.lineTo(x + w, gy);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 荧光边框 + 内发光。
-  ctx.save();
-  bubblePath(ctx, x, y, w, h);
-  ctx.strokeStyle = theme.border;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.shadowColor = theme.cyan;
-  ctx.shadowBlur = 22;
-  ctx.strokeStyle = 'rgba(77,226,255,0.08)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
-
-  // 四角装饰（对应 ::before）。
-  const inset = 18;
-  corner(ctx, x + inset, y + inset, 1, 1, theme);
-  corner(ctx, x + w - inset, y + inset, -1, 1, theme);
-  corner(ctx, x + inset, y + h - inset, 1, -1, theme);
-  corner(ctx, x + w - inset, y + h - inset, -1, -1, theme);
-
-  // 扫描线（对应 ::after）。
-  ctx.save();
-  bubblePath(ctx, x, y, w, h);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,0.028)';
-  for (let sy = y; sy < y + h; sy += 4) ctx.fillRect(x, sy, w, 1);
-  ctx.restore();
-}
-
-function drawTopline(ctx, theme) {
-  const left = PAD + INNER;
-  const right = WIDTH - PAD - INNER;
-  const y = PAD + INNER + 4;
-
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.font = `600 20px ${MONO}`;
-  ctx.fillStyle = theme.cyan;
-  ctx.fillText('SYSTEM // PROMPT', left, y);
-
-  ctx.textAlign = 'right';
-  ctx.font = `17px ${MONO}`;
-  ctx.fillStyle = theme.time;
-  ctx.fillText(stamp(), right, y + 2);
-  ctx.textAlign = 'left';
-}
-
-function drawIdentity(ctx, theme, siteName) {
-  const left = PAD + INNER;
-  const top = PAD + INNER + 48;
-
-  // ✦ 头像（对应 kb-chat-reply-avatar）。
-  ctx.beginPath();
-  ctx.arc(left + 17, top + 17, 17, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(77,226,255,0.1)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(77,226,255,0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = theme.avatar;
-  ctx.font = `18px ${SANS}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('✦', left + 17, top + 18);
-  ctx.textAlign = 'left';
-
-  // 站点名（对应 kb-chat-reply-label，已与站点名一致）。
-  ctx.textBaseline = 'top';
-  ctx.font = `600 22px ${SANS}`;
-  ctx.fillStyle = theme.name;
-  ctx.fillText(siteName || '站点助手', left + 46, top + 7);
-
-  // 分隔线（对应 reply-head 的下边框）。
-  ctx.strokeStyle = 'rgba(77,226,255,0.18)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(left, top + 48);
-  ctx.lineTo(WIDTH - PAD - INNER, top + 48);
-  ctx.stroke();
-}
-
-function buildRows(ctx, segments, maxWidth) {
-  const rows = [];
-  segments.forEach((segment, segmentIndex) => {
-    if (segment.kind === 'lead') {
-      ctx.font = `500 26px ${SANS}`;
-      wrapText(ctx, segment.text, maxWidth, 3).forEach((line, index) => {
-        rows.push({ kind: index === 0 ? 'lead' : 'leadCont', text: line, height: 36 });
-      });
-    } else if (segment.kind === 'group') {
-      rows.push({ kind: 'label', text: segment.label || '信息', height: 34 });
-      ctx.font = `23px ${SANS}`;
-      (segment.lines || []).forEach((line) => {
-        wrapText(ctx, line, maxWidth - 24, 2).forEach((wrapped, index) => {
-          rows.push({ kind: index === 0 ? 'item' : 'itemCont', text: wrapped, height: 32 });
-        });
-      });
-    } else if (segment.kind === 'label') {
-      rows.push({ kind: 'label', text: segment.text, height: 34 });
-    } else if (segment.kind === 'item') {
-      ctx.font = `23px ${SANS}`;
-      wrapText(ctx, segment.text, maxWidth - 24, 2).forEach((wrapped, index) => {
-        rows.push({ kind: index === 0 ? 'item' : 'itemCont', text: wrapped, height: 32 });
-      });
-    }
-    if (segmentIndex < segments.length - 1) rows.push({ kind: 'gap', height: 10 });
+  Array.from(list.children).forEach((item, index) => {
+    if (item.tagName.toLowerCase() !== 'li') return;
+    const nested = [];
+    const own = [];
+    Array.from(item.childNodes).forEach((child) => {
+      if (child.nodeType === NODE_ELEMENT && /^(ul|ol)$/i.test(child.tagName)) nested.push(child);
+      else own.push(child);
+    });
+    const ownNode = item.cloneNode(false);
+    own.forEach((child) => ownNode.appendChild(child.cloneNode(true)));
+    const text = childBlocks(ownNode).replace(/\n+/g, ' ').trim();
+    const marker = ordered ? `${index + 1}.` : '-';
+    lines.push(`${'  '.repeat(depth)}${marker} ${text}`.trimEnd());
+    nested.forEach((child) => lines.push(listMarkdown(child, child.tagName.toLowerCase() === 'ol', depth + 1)));
   });
-  return rows.slice(0, BODY_MAX_ROWS);
+  return lines.join('\n');
 }
 
-function drawRows(ctx, segments, theme) {
-  const left = PAD + INNER;
-  const right = WIDTH - PAD - INNER;
-  const bodyTop = PAD + INNER + 112;
-  const bottom = HEIGHT - PAD - 34;
-  const maxWidth = right - left;
-  const rows = buildRows(ctx, segments, maxWidth);
-  let y = bodyTop;
-  let truncated = false;
+function labelledBlockMarkdown(node) {
+  const labelNode = node.querySelector('.kb-chat-welcome-label');
+  const label = labelNode ? cleanText(labelNode) : '';
+  const parts = [];
+  if (label) parts.push(`**${label}**`);
+  Array.from(node.querySelectorAll(':scope > .kb-chat-welcome-text, :scope > .kb-chat-answer-text'))
+    .map(cleanText)
+    .filter(Boolean)
+    .forEach((text) => parts.push(text));
+  Array.from(node.querySelectorAll(':scope > a')).forEach((link) => {
+    const text = cleanText(link) || '';
+    const href = safeMarkdownHref(link.getAttribute('href') || '');
+    parts.push(href ? `- [${text}](${href})` : `- ${text}`);
+  });
+  return parts.join('\n\n');
+}
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(left - 6, bodyTop - 8, maxWidth + 12, bottom - bodyTop + 12);
-  ctx.clip();
-
-  for (const row of rows) {
-    if (y + row.height > bottom) { truncated = true; break; }
-    if (row.kind === 'gap') { y += row.height; continue; }
-
-    if (row.kind === 'label') {
-      ctx.font = `600 19px ${SANS}`;
-      ctx.fillStyle = theme.label;
-      ctx.fillText(row.text, left, y);
-      y += row.height;
-      continue;
-    }
-
-    if (row.kind === 'lead' || row.kind === 'leadCont') {
-      ctx.font = `500 26px ${SANS}`;
-      ctx.fillStyle = row.kind === 'lead' ? theme.ink : theme.ink;
-      ctx.fillText(row.text, left, y);
-      y += row.height;
-      continue;
-    }
-
-    // 前端气泡内链接是纯文字、无符号前缀，这里保持一致，仅做缩进区分层级。
-    ctx.font = `23px ${SANS}`;
-    ctx.fillStyle = theme.link;
-    ctx.fillText(row.text, left + 20, y);
-    y += row.height;
+function blockMarkdown(node) {
+  if (node.nodeType === NODE_TEXT) {
+    const text = escapeInlineText(node.nodeValue || '').trim();
+    return text;
   }
+  if (node.nodeType !== NODE_ELEMENT) return '';
 
-  if (truncated) {
-    ctx.font = `18px ${MONO}`;
-    ctx.fillStyle = theme.time;
-    ctx.fillText('… 更多内容请查看原消息', left, bottom - 6);
+  const tag = node.tagName.toLowerCase();
+  if (node.classList?.contains('kb-chat-welcome-group') || node.classList?.contains('kb-chat-answer-sources')) {
+    return labelledBlockMarkdown(node);
   }
-  ctx.restore();
+  if (tag === 'pre') {
+    const code = node.querySelector('code') || node;
+    const language = (String(code.className || '').match(/language-([\w-]+)/) || [])[1] || '';
+    const text = String(code.textContent || '').replace(/\n+$/, '');
+    return `\`\`\`${language}\n${text}\n\`\`\``;
+  }
+  if (/^h[1-6]$/.test(tag)) {
+    const text = inlineMarkdown(node).trim();
+    return text ? `${'#'.repeat(Number(tag.slice(1)))} ${text}` : '';
+  }
+  if (tag === 'p') return inlineMarkdown(node).trim();
+  if (tag === 'hr') return '---';
+  if (tag === 'blockquote') {
+    const inner = childBlocks(node);
+    return inner
+      ? inner.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')
+      : '';
+  }
+  if (tag === 'ul' || tag === 'ol') return listMarkdown(node, tag === 'ol');
+  if (tag === 'table') return tableMarkdown(node);
+  if (tag === 'a') return inlineMarkdown(node).trim();
+  if (tag === 'div' || tag === 'section' || tag === 'article' || tag === 'main' || tag === 'li') {
+    return childBlocks(node);
+  }
+  return inlineMarkdown(node).trim();
 }
 
-function drawFoot(ctx, theme) {
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.font = `17px ${SANS}`;
-  ctx.fillStyle = theme.foot;
-  // 右移避开左下角四角装饰线（装饰占 x≈PAD+18 ~ PAD+58）。
-  ctx.fillText('结果来自站内目录 · 不生成新答案', PAD + INNER + 52, HEIGHT - PAD - 26);
+function childBlocks(parent) {
+  const parts = [];
+  Array.from(parent.childNodes).forEach((child) => {
+    const markdown = blockMarkdown(child);
+    if (markdown) parts.push(markdown);
+  });
+  return parts.join('\n\n');
 }
 
-export function renderAssistantBubbleImage(bubble, options = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
+export function collectAssistantMarkdown(bubble) {
+  if (!bubble) return '';
+  const clone = bubble.cloneNode(true);
+  clone.querySelectorAll(COPY_REMOVE_SELECTOR).forEach((el) => el.remove());
+  // 根节点本身也可能是可点击卡片 <a>，不能直接跳过它去遍历子节点。
+  return blockMarkdown(clone).replace(/\n{3,}/g, '\n\n').trim();
+}
 
-  const theme = readTheme(bubble);
-  const siteName = String(options.siteName || '').trim() || '站点助手';
-  drawBackdrop(ctx, theme);
-  drawTopline(ctx, theme);
-  drawIdentity(ctx, theme, siteName);
-  drawRows(ctx, collectAssistantContent(bubble), theme);
-  drawFoot(ctx, theme);
-  return canvas;
+function fileStamp() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+// 直接渲染当前浏览器可见页面：尺寸就是视口，不做 1280 宽或任何样式重绘。
+// focusBubbleId 非空时，克隆体里只保留目标气泡所在对话行，其余对话行与操作条隐藏，
+// 页面边框（HUD 顶栏 / 终端外框 / 底部输入栏）照常保留，得到「页面边框 + 单个气泡」的图。
+export async function renderVisiblePageCanvas({ focusBubbleId = '' } = {}) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const width = Math.max(1, Math.floor(window.innerWidth));
+  const height = Math.max(1, Math.floor(window.innerHeight));
+  const scrollX = window.scrollX || window.pageXOffset || 0;
+  const scrollY = window.scrollY || window.pageYOffset || 0;
+  const bodyBg = window.getComputedStyle(document.body).backgroundColor;
+  // 清晰度：跟随设备像素比，低 DPI 屏至少 2×，超高 DPI 封顶 3×，
+  // 避免 Retina 屏上 1× PNG 放大后文字发虚；宽高仍按 CSS 视口，html2canvas 内部按 scale 放大物理像素。
+  const dpr = Number(window.devicePixelRatio) || 1;
+  const scale = Math.min(Math.max(dpr, 2), 3);
+  return html2canvas(document.body, {
+    backgroundColor: bodyBg && bodyBg !== 'rgba(0, 0, 0, 0)' ? bodyBg : '#06111f',
+    scale,
+    logging: false,
+    useCORS: false,
+    allowTaint: false,
+    imageTimeout: 1000,
+    removeContainer: true,
+    width,
+    height,
+    x: scrollX,
+    y: scrollY,
+    ignoreElements: (element) => element.tagName === 'SCRIPT',
+    // 远程图片只允许在真实页面显示；截图克隆体里移除，避免跨域等待或污染画布。
+    onclone: (clonedDoc) => {
+      clonedDoc.querySelectorAll('img[src], video[src], iframe[src], source[src]').forEach((el) => {
+        const src = el.getAttribute('src') || '';
+        if (/^https?:\/\//i.test(src)) el.removeAttribute('src');
+      });
+      clonedDoc.querySelectorAll('[style]').forEach((el) => {
+        const inline = el.getAttribute('style') || '';
+        if (!/https?:\/\//i.test(inline)) return;
+        el.setAttribute('style', inline.replace(/url\(\s*["']?https?:\/\/[^)"']+["']?\s*\)/g, 'none'));
+      });
+      // html2canvas 无法正确还原 fixed 装饰层的网格背景、内阴影与 backdrop-filter：
+      // 克隆体里会把它们叠成一层半透明遮罩（右侧竖条 / 顶栏灰块）。
+      // 截图里只保留边框与纯色 chrome，视觉与真实页面一致但不产生遮罩。
+      const captureStyle = clonedDoc.createElement('style');
+      captureStyle.textContent = [
+        '.kb-page-frame{background-image:none!important;box-shadow:none!important}',
+        '.kb-page-frame::before,.kb-page-frame::after{display:none!important}',
+        '.kb-topbar,.kb-chat-dock{background-image:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+      ].join('');
+      clonedDoc.head.appendChild(captureStyle);
+      // 单气泡存图：用 visibility 保留原布局与滚动位置，只隐藏非目标对话行和操作条。
+      // 不能用 display:none——文档高度塌陷会让 fixed 边框坐标错乱、截图全空。
+      if (focusBubbleId) {
+        clonedDoc.querySelectorAll('.kb-chat-row').forEach((row) => {
+          if (!row.querySelector(`[data-chat-bubble-id="${focusBubbleId}"]`)) {
+            row.style.setProperty('visibility', 'hidden', 'important');
+          }
+        });
+        clonedDoc.querySelectorAll('.kb-bubble-actions-outside').forEach((bar) => {
+          bar.style.setProperty('visibility', 'hidden', 'important');
+        });
+      }
+    },
+  });
+}
+
+// 把目标气泡滚到可视区中心；过长气泡按顶部对齐，保证能看到对应内容。
+async function revealBubble(bubble) {
+  const savedY = window.scrollY || window.pageYOffset || 0;
+  if (!bubble) return savedY;
+  const header = document.querySelector('header.kb-topbar');
+  const dock = document.querySelector('.kb-chat-dock');
+  const topLimit = header ? header.getBoundingClientRect().bottom + 12 : 12;
+  const bottomLimit = dock ? dock.getBoundingClientRect().top - 12 : window.innerHeight - 12;
+  const available = Math.max(120, bottomLimit - topLimit);
+  const rect = bubble.getBoundingClientRect();
+  const offset = rect.height <= available
+    ? topLimit + (available - rect.height) / 2
+    : topLimit;
+  const targetY = Math.max(0, Math.min(savedY + rect.top - offset,
+    document.documentElement.scrollHeight - window.innerHeight));
+  window.scrollTo(0, targetY);
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return savedY;
 }
 
 function saveCanvas(canvas, filename) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('PNG 生成失败'));
+        return;
+      }
       const link = document.createElement('a');
       link.download = filename;
-      // 临时下载锚点挂在 body 上，其 click 会冒泡到页面级「点击外部恢复开场」监听；
-      // 必须就地截断，否则一次存图会把当前对话清空。
+      // 下载锚点冒泡会触发页面「点击外部恢复总结」监听，必须就地截断。
       link.addEventListener('click', (event) => event.stopPropagation());
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        link.href = url;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } else {
-        link.href = canvas.toDataURL('image/png');
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
       resolve({ filename, width: canvas.width, height: canvas.height });
     }, 'image/png');
   });
 }
 
-export async function downloadAssistantBubbleImage(bubble, options = {}) {
-  const canvas = renderAssistantBubbleImage(bubble, options);
-  const filename = `kb-system-prompt-${fileStamp()}.png`;
-  return saveCanvas(canvas, filename);
+export async function downloadPageImage() {
+  const canvas = await renderVisiblePageCanvas();
+  return saveCanvas(canvas, `kb-page-visible-${fileStamp()}.png`);
 }
 
-// ---- 视口对话长图：把当前窗口可见的气泡按序拼成一张科幻 HUD 长图 ----
-
-// 把内容片段论成绘制行（带 kind 决定颜色/层级）。
-function segmentsToRows(ctx, segments, maxWidth) {
-  const rows = [];
-  segments.forEach((segment, segmentIndex) => {
-    if (segment.kind === 'lead') {
-      ctx.font = `500 25px ${SANS}`;
-      wrapText(ctx, segment.text, maxWidth, 8).forEach((line, index) => {
-        rows.push({ kind: index === 0 ? 'lead' : 'leadCont', text: line, height: 36 });
-      });
-    } else if (segment.kind === 'group') {
-      rows.push({ kind: 'label', text: segment.label || '信息', height: 34 });
-      ctx.font = `23px ${SANS}`;
-      segment.lines.forEach((line) => {
-        wrapText(ctx, line, maxWidth - 26, 4).forEach((wrapped, index) => {
-          rows.push({ kind: index === 0 ? 'item' : 'itemCont', text: wrapped, height: 32 });
-        });
-      });
-    } else if (segment.kind === 'label') {
-      rows.push({ kind: 'label', text: segment.text, height: 34 });
-    } else if (segment.kind === 'item') {
-      ctx.font = `23px ${SANS}`;
-      wrapText(ctx, segment.text, maxWidth - 26, 4).forEach((wrapped, index) => {
-        rows.push({ kind: index === 0 ? 'item' : 'itemCont', text: wrapped, height: 32 });
-      });
-    }
-    if (segmentIndex < segments.length - 1) rows.push({ kind: 'gap', height: 10 });
-  });
-  return rows;
-}
-
-// 收集对话：按 DOM 顺序遍历助手气泡与用户气泡。
-// 顶部 HUD 相机传 visibleOnly=true，仅保留与视口相交的气泡及其中可见内容块。
-export function collectConversation(bubbles, options = {}) {
-  const siteName = String(options.siteName || '').trim() || '站点助手';
-  const visibleOnly = options.visibleOnly === true;
-  const bounds = options.viewport || null;
-  return Array.from(bubbles || [])
-    .filter((bubble) => !visibleOnly || isVisibleElement(bubble, bounds))
-    .map((bubble) => {
-      const isUser = bubble.classList.contains('kb-chat-bubble-user');
-      const role = isUser ? 'user' : 'assistant';
-      const segments = isUser
-        ? [{ kind: 'lead', text: visibleOnly ? visibleText(bubble, bounds) : cleanText(bubble) }]
-        : collectAssistantContent(bubble, { visibleOnly, viewport: bounds });
-      return { role, segments: segments.filter((s) => s.text || s.lines) };
-    })
-    .filter((entry) => entry.segments.length);
-}
-
-// 绘制单张对话卡（长图中的一条消息），返回占用高度。
-function drawConversationCard(ctx, entry, rect, theme, siteName) {
-  const { x, y, w } = rect;
-  const isUser = entry.role === 'user';
-  const headerH = 44;
-  const padX = 46;
-  const padTop = 20;
-  const padBottom = 24;
-  const contentTop = y + headerH + padTop;
-  const maxWidth = w - padX * 2;
-
-  ctx.save();
-  bubblePath(ctx, x, y, w, rect.h);
-  ctx.fillStyle = 'rgba(6,17,31,0.92)';
-  ctx.fill();
-  ctx.strokeStyle = theme.border;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
-
-  // 四角装饰：用户与助手使用同一套 HUD 卡视觉，仅靠左右对齐区分角色。
-  const inset = 14;
-  const fillLen = 26;
-  ctx.save();
-  ctx.strokeStyle = theme.cyan;
-  ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.7;
-  [[x + inset, y + inset, 1, 1], [x + w - inset, y + inset, -1, 1],
-   [x + inset, y + rect.h - inset, 1, -1], [x + w - inset, y + rect.h - inset, -1, -1]]
-    .forEach(([cx, cy, dx, dy]) => {
-      ctx.beginPath();
-      ctx.moveTo(cx + dx * fillLen, cy);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx, cy + dy * fillLen);
-      ctx.stroke();
-    });
-  ctx.restore();
-
-  // 角色头：用户 / 站点名 + 时间戳
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.font = `600 20px ${MONO}`;
-  ctx.fillStyle = theme.cyan;
-  ctx.fillText(isUser ? 'USER // 提问' : `SYSTEM // ${siteName}`, x + padX, y + 18);
-  ctx.textAlign = 'right';
-  ctx.font = `16px ${MONO}`;
-  ctx.fillStyle = theme.time;
-  ctx.fillText(stamp(), x + w - padX, y + 20);
-  ctx.textAlign = 'left';
-
-  // 分隔线
-  ctx.strokeStyle = 'rgba(77,226,255,0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + padX, y + headerH - 6);
-  ctx.lineTo(x + w - padX, y + headerH - 6);
-  ctx.stroke();
-
-  // 内容行
-  let lineY = contentTop;
-  const rows = segmentsToRows(ctx, entry.segments, maxWidth);
-  for (const row of rows) {
-    if (row.kind === 'gap') { lineY += row.height; continue; }
-    if (row.kind === 'label') {
-      ctx.font = `600 19px ${SANS}`;
-      ctx.fillStyle = theme.label;
-      ctx.fillText(row.text, x + padX, lineY);
-    } else if (row.kind === 'lead' || row.kind === 'leadCont') {
-      ctx.font = `500 25px ${SANS}`;
-      ctx.fillStyle = theme.ink;
-      ctx.fillText(row.text, x + padX, lineY);
-    } else {
-      ctx.font = `23px ${SANS}`;
-      ctx.fillStyle = theme.link;
-      ctx.fillText(row.text, x + padX + 22, lineY);
-    }
-    lineY += row.height;
+export async function downloadAssistantBubbleImage(bubble) {
+  const savedY = await revealBubble(bubble);
+  const focusBubbleId = bubble?.dataset.chatBubbleId || '';
+  try {
+    const canvas = await renderVisiblePageCanvas({ focusBubbleId });
+    return saveCanvas(canvas, `kb-bubble-view-${fileStamp()}.png`);
+  } finally {
+    window.scrollTo(0, savedY);
   }
-  return rect.h;
-}
-
-// 视口对话长图：宽 1280，高度按当前可见内容自适应。
-export function renderConversationImage(entries, options = {}) {
-  const WIDTH_C = 1280;
-  const PAD = 40;
-  const GAP = 20;
-  const TOP = 92;
-  const BOTTOM = 64;
-  const cardW = WIDTH_C - PAD * 2;
-  const probe = document.createElement('canvas').getContext('2d');
-  const theme = readTheme(options.anchor || null);
-  const siteName = String(options.siteName || '').trim() || '站点助手';
-
-  // 先量算每张卡高度。
-  const measured = (entries || []).map((entry) => {
-    const maxWidth = cardW - 46 * 2;
-    const rows = segmentsToRows(probe, entry.segments, maxWidth);
-    const rowsH = rows.reduce((sum, row) => sum + row.height, 0);
-    return { entry, h: Math.max(132, 44 + 20 + rowsH + 24) };
-  });
-  const totalH = measured.reduce((sum, item) => sum + item.h, 0)
-    + GAP * Math.max(0, measured.length - 1) + TOP + BOTTOM;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH_C;
-  canvas.height = Math.max(480, Math.ceil(totalH));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
-
-  // 深空底 + 细网格
-  const base = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  base.addColorStop(0, '#071422');
-  base.addColorStop(1, '#040c17');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, WIDTH_C, canvas.height);
-  ctx.strokeStyle = 'rgba(77,226,255,0.035)';
-  ctx.lineWidth = 1;
-  for (let gx = 0; gx <= WIDTH_C; gx += 32) {
-    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
-  }
-  for (let gy = 0; gy <= canvas.height; gy += 32) {
-    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(WIDTH_C, gy); ctx.stroke();
-  }
-
-  // 顶部总标题
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.font = `600 26px ${MONO}`;
-  ctx.fillStyle = theme.cyan;
-  ctx.fillText('SYSTEM // CONVERSATION', PAD, 30);
-  ctx.textAlign = 'right';
-  ctx.font = `18px ${MONO}`;
-  ctx.fillStyle = theme.time;
-  ctx.fillText(`${siteName}  ·  ${stamp()}`, WIDTH_C - PAD, 34);
-  ctx.textAlign = 'left';
-
-  let y = TOP;
-  measured.forEach(({ entry, h }) => {
-    drawConversationCard(ctx, entry, { x: PAD, y, w: cardW, h }, theme, siteName);
-    y += h + GAP;
-  });
-  return canvas;
-}
-
-export async function downloadConversationImage(bubbles, options = {}) {
-  const visibleOnly = options.visibleOnly === true;
-  const viewport = visibleOnly ? (options.viewport || getVisibleViewportBounds()) : null;
-  const scoped = { ...options, visibleOnly, viewport };
-  const entries = collectConversation(bubbles, scoped);
-  const canvas = renderConversationImage(entries, scoped);
-  const prefix = visibleOnly ? 'kb-conversation-visible' : 'kb-conversation';
-  const filename = `${prefix}-${fileStamp()}.png`;
-  return saveCanvas(canvas, filename);
 }

@@ -10,9 +10,9 @@ export function GET() {
   const routes = getContentRoutes().filter((route) => route.url && !route.url.includes('//'));
 
   const entries = routes.map((route) => {
-    const published = route.meta?.published_at;
-    const lastmod = published && !Array.isArray(published)
-      ? `\n    <lastmod>${String(published).slice(0, 10)}</lastmod>`
+    const published = String(route.date ?? '').trim();
+    const lastmod = published
+      ? `\n    <lastmod>${published.slice(0, 10)}</lastmod>`
       : '';
     return `  <url>\n    <loc>${origin}${route.url}</loc>${lastmod}\n  </url>`;
   });

@@ -3,9 +3,9 @@
 /* 全量 Tailwind 样式入口：设计令牌在 @theme，组件语义统一沉淀为 @utility。
    旧版 1043 行手写选择器已移除；构建期 HAST 与 Astro 组件只负责组合 utility class。 */
 @theme {
-  /* 科幻智能终端（方向 A · 深空终端）：dark-first 是身份而非浅色反转的开关。
-     单一荧光青主色负责结构与交互，警示色只用于失败/告警；面板半透明叠深空底，
-     正文保持高对比浅字，荧光只占少量面积，确保长文教程可读。 */
+  /* 科幻智能终端：明暗双主题共用同一套终端结构。
+     默认令牌为深空终端；浅色偏好覆盖为冷白终端，荧光青改深青以保证对比度。
+     警示色只用于失败/告警，荧光只占少量面积，正文始终保持高对比。 */
   --color-bg: #06111f;
   --color-panel: rgba(6, 17, 31, 0.76);
   --color-ink: #e8faff;
@@ -31,6 +31,14 @@
   --color-code-ink: #d5ecf7;
   --color-code-muted: #7f9bb0;
   --color-code-border: rgba(77, 226, 255, 0.24);
+  /* 终端外壳与气泡的语义令牌：两套主题只换值，不换结构。 */
+  --kb-grid-line: rgba(77, 226, 255, 0.035);
+  --kb-hud-glow: rgba(77, 226, 255, 0.09);
+  --kb-chrome-bg: #06111f;
+  --kb-chrome-panel: rgba(6, 17, 31, 0.92);
+  --kb-chrome-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
+  --kb-user-bubble-bg: rgba(16, 45, 66, 0.72);
+  --kb-assistant-bubble-bg: rgba(8, 22, 37, 0.88);
   --radius-card: 8px;
   --shadow-card: 0 0 0 1px rgba(77, 226, 255, 0.05), 0 0 18px rgba(77, 226, 255, 0.05);
   --shadow-card-hover: 0 0 24px rgba(77, 226, 255, 0.18);
@@ -59,27 +67,68 @@
   --kb-space-heading-bottom: 12px;
 }
 
-/* 深空终端是唯一身份：dark-first，浅色偏好下也保持深空，不提供浅色反转。
-   系统深色偏好仅微调网格/边缘对比，避免与默认令牌打架。 */
+/* 明暗双主题：默认（含无媒体查询支持）保留深空终端；系统深色偏好加深边缘对比；
+   系统浅色偏好切换为冷白终端，强调色改深青，避免浅底上的荧光字不可读。 */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-bg: #030c17;
     --color-panel: rgba(6, 17, 31, 0.82);
     --shadow-card: 0 0 0 1px rgba(77, 226, 255, 0.06), 0 0 20px rgba(0, 0, 0, 0.45);
   }
+  html { color-scheme: dark; }
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg: #eef4f8;
+    --color-panel: rgba(255, 255, 255, 0.88);
+    --color-ink: #10293c;
+    --color-muted: #5b7488;
+    --color-line: rgba(8, 112, 142, 0.24);
+    --color-accent: #087f9c;
+    --color-on-accent: #ffffff;
+    --color-accent-soft: rgba(8, 127, 156, 0.1);
+    --color-accent-deep: #075e76;
+    --color-button: #087f9c;
+    --color-button-border: rgba(8, 127, 156, 0.42);
+    --color-button-hover: rgba(8, 127, 156, 0.14);
+    --color-button-ring: rgba(8, 127, 156, 0.24);
+    --color-badge: rgba(8, 127, 156, 0.08);
+    --color-badge-ink: #075e76;
+    --color-neutral-soft: rgba(8, 127, 156, 0.06);
+    --color-neutral-border: rgba(8, 127, 156, 0.2);
+    --color-neutral-ink: #5b7488;
+    --color-alert: #c62828;
+    --color-code-bg: #eef3f8;
+    --color-code-surface: #e9f0f6;
+    --color-code-bar: #dfe9f1;
+    --color-code-ink: #18344a;
+    --color-code-muted: #536c80;
+    --color-code-border: rgba(8, 127, 156, 0.22);
+    --kb-grid-line: rgba(8, 127, 156, 0.055);
+    --kb-hud-glow: rgba(8, 127, 156, 0.08);
+    --kb-chrome-bg: rgba(255, 255, 255, 0.94);
+    --kb-chrome-panel: rgba(255, 255, 255, 0.94);
+    --kb-chrome-shadow: 0 8px 26px rgba(18, 49, 75, 0.14);
+    --kb-user-bubble-bg: rgba(224, 242, 249, 0.94);
+    --kb-assistant-bubble-bg: rgba(255, 255, 255, 0.94);
+    --shadow-card: 0 0 0 1px rgba(8, 127, 156, 0.08), 0 8px 24px rgba(18, 49, 75, 0.08);
+    --shadow-card-hover: 0 12px 30px rgba(18, 49, 75, 0.14);
+    --shadow-chat: 0 8px 28px rgba(18, 49, 75, 0.1), 0 0 0 1px rgba(8, 127, 156, 0.08);
+  }
+  html { color-scheme: light; }
 }
 
 @layer base {
   * { box-sizing: border-box; }
-  html { color-scheme: dark; }
+  html { color-scheme: light; }
   body {
     margin: 0;
     background-color: var(--color-bg);
     /* 深空终端环境底纹：极淡青色网格 + 顶部径向光晕，不遮挡内容。 */
     background-image:
-      linear-gradient(rgba(77, 226, 255, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(77, 226, 255, 0.035) 1px, transparent 1px),
-      radial-gradient(ellipse 90% 46% at 50% -8%, rgba(77, 226, 255, 0.09), transparent 70%);
+      linear-gradient(var(--kb-grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px),
+      radial-gradient(ellipse 90% 46% at 50% -8%, var(--kb-hud-glow), transparent 70%);
     background-size: 48px 48px, 48px 48px, 100% 100%;
     background-attachment: fixed;
     color: var(--color-ink);
@@ -134,16 +183,16 @@
 @utility kb-topbar {
   /* 科幻系统提示顶栏：截图中的 HUD 条，常驻固定，网格底 + 荧光下边线。 */
   @apply fixed inset-x-0 top-0 z-30 flex items-center border-b bg-panel;
-  background-color: rgba(6, 17, 31, 0.94);
+  background-color: var(--kb-chrome-bg);
   background-image:
-    linear-gradient(rgba(77, 226, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(77, 226, 255, 0.045) 1px, transparent 1px);
+    linear-gradient(var(--kb-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px);
   background-size: 28px 28px;
   height: var(--kb-topbar-h);
   border-bottom-color: rgba(77, 226, 255, 0.38);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(77, 226, 255, 0.12);
+  box-shadow: var(--kb-chrome-shadow);
   &::before, &::after {
     content: '';
     position: absolute;
@@ -154,17 +203,17 @@
   &::before {
     left: 0;
     bottom: -1px;
-    border-left: 1px solid #4de2ff;
-    border-bottom: 1px solid #4de2ff;
+    border-left: 1px solid var(--color-accent);
+    border-bottom: 1px solid var(--color-accent);
   }
   &::after {
     right: 0;
     top: -1px;
-    border-right: 1px solid #4de2ff;
-    border-top: 1px solid #4de2ff;
+    border-right: 1px solid var(--color-accent);
+    border-top: 1px solid var(--color-accent);
   }
   @media (max-width: 640px) {
-    background-color: rgba(6, 17, 31, 0.94);
+    background-color: var(--kb-chrome-bg);
   }
 }
 
@@ -183,9 +232,9 @@
 /* 顶部 HUD：SYSTEM // PROMPT + 时间戳 + 助手身份 + 存图，替代原导航型 header。 */
 @utility kb-hud-header {
   background-image:
-    linear-gradient(rgba(77, 226, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(77, 226, 255, 0.045) 1px, transparent 1px),
-    radial-gradient(circle at 12% 0%, rgba(77, 226, 255, 0.1), transparent 52%);
+    linear-gradient(var(--kb-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px),
+    radial-gradient(circle at 12% 0%, var(--kb-hud-glow), transparent 52%);
   background-size: 28px 28px, 28px 28px, 100% 100%;
   box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.08), 0 6px 26px rgba(0, 0, 0, 0.45);
 }
@@ -196,16 +245,26 @@
   @apply flex w-full items-center justify-between gap-3 text-[11px] leading-none;
   font-family: var(--font-mono-ui);
   letter-spacing: 0.14em;
-  color: #4de2ff;
+  color: var(--color-accent);
   @media (max-width: 640px) { font-size: 10px; letter-spacing: 0.1em; }
 }
 @utility kb-hud-kicker {
   @apply shrink-0 font-semibold;
 }
-@utility kb-hud-time {
+@utility kb-hud-meta {
   @apply min-w-0 truncate text-right;
-  color: rgba(127, 155, 176, 0.92);
+  color: var(--color-muted);
+  font-size: 11px;
   letter-spacing: 0.04em;
+  @media (max-width: 640px) { font-size: 9px; letter-spacing: 0.02em; }
+}
+@utility kb-hud-right {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
 }
 @utility kb-hud-identityline {
   @apply flex min-w-0 w-full items-center justify-between gap-3;
@@ -216,13 +275,20 @@
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
   &:hover {
-    border-color: #4de2ff;
+    border-color: var(--color-accent);
     background: rgba(77, 226, 255, 0.18);
-    color: #b6f4ff;
+    color: var(--color-accent);
     box-shadow: 0 0 12px rgba(77, 226, 255, 0.24);
   }
   &:disabled { opacity: 0.6; cursor: wait; }
   @media (max-width: 640px) { min-height: 24px; padding: 3px 9px; font-size: 10px; }
+}
+@utility kb-hud-actions {
+  @apply flex shrink-0 items-center gap-1.5;
+}
+body.kb-chat-page .kb-hud-save[data-configured="true"] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent-soft), 0 0 12px var(--color-accent-soft);
 }
 
 @utility kb-brand {
@@ -233,7 +299,7 @@
   &::before {
     content: '';
     @apply inline-block size-1.5 shrink-0 rounded-full;
-    background: #4de2ff;
+    background: var(--color-accent);
     box-shadow: 0 0 8px rgba(77, 226, 255, 0.9);
   }
   &[aria-current="page"] { @apply text-accent; }
@@ -269,7 +335,7 @@
 }
 @utility kb-assistant-status-dot {
   @apply inline-block size-1.5 shrink-0 rounded-full;
-  background: #4de2ff;
+  background: var(--color-accent);
   box-shadow: 0 0 8px rgba(77, 226, 255, 0.9);
   animation: kb-assistant-pulse 2.2s ease-in-out infinite;
 }
@@ -326,7 +392,7 @@
   letter-spacing: 0.03em;
   &::before {
     content: 'SYS // ';
-    color: #4de2ff;
+    color: var(--color-accent);
   }
   @media (max-width: 640px) {
     padding-left: max(14px, env(safe-area-inset-left));
@@ -434,8 +500,8 @@
     bottom: -1px;
     width: 14px;
     height: 12px;
-    border-left: 1px solid #4de2ff;
-    border-bottom: 1px solid #4de2ff;
+    border-left: 1px solid var(--color-accent);
+    border-bottom: 1px solid var(--color-accent);
     pointer-events: none;
     opacity: 0.7;
   }
@@ -578,8 +644,8 @@
   @apply relative mb-3.5 rounded-card border bg-panel px-[22px] py-5 shadow-card;
   border-color: rgba(77, 226, 255, 0.4);
   background-image:
-    linear-gradient(rgba(77, 226, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(77, 226, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(var(--kb-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px);
   background-size: 24px 24px;
   &::before, &::after {
     content: '';
@@ -588,8 +654,8 @@
     height: 12px;
     pointer-events: none;
   }
-  &::before { left: -1px; bottom: -1px; border-left: 2px solid #4de2ff; border-bottom: 2px solid #4de2ff; }
-  &::after { right: -1px; top: -1px; border-right: 2px solid #4de2ff; border-top: 2px solid #4de2ff; }
+  &::before { left: -1px; bottom: -1px; border-left: 2px solid var(--color-accent); border-bottom: 2px solid var(--color-accent); }
+  &::after { right: -1px; top: -1px; border-right: 2px solid var(--color-accent); border-top: 2px solid var(--color-accent); }
   & h1 { margin: 0 0 10px; }
   & .kb-title-bg { min-height: 132px; }
   @media (max-width: 640px) {
@@ -625,8 +691,8 @@
     bottom: -1px;
     width: 14px;
     height: 11px;
-    border-left: 1px solid #4de2ff;
-    border-bottom: 1px solid #4de2ff;
+    border-left: 1px solid var(--color-accent);
+    border-bottom: 1px solid var(--color-accent);
     pointer-events: none;
     opacity: 0.7;
   }
@@ -654,8 +720,8 @@
     bottom: -1px;
     width: 12px;
     height: 10px;
-    border-left: 1px solid #4de2ff;
-    border-bottom: 1px solid #4de2ff;
+    border-left: 1px solid var(--color-accent);
+    border-bottom: 1px solid var(--color-accent);
     pointer-events: none;
     opacity: 0.55;
   }
@@ -792,8 +858,8 @@
   @apply relative mb-4 flex rounded-card border bg-panel;
   border-color: rgba(77, 226, 255, 0.38);
   background-image:
-    linear-gradient(rgba(77, 226, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(77, 226, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(var(--kb-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px);
   background-size: 28px 28px;
   box-shadow: var(--shadow-chat);
   &::before, &::after {
@@ -804,8 +870,8 @@
     pointer-events: none;
     z-index: 2;
   }
-  &::before { left: -1px; bottom: -1px; border-left: 2px solid #4de2ff; border-bottom: 2px solid #4de2ff; }
-  &::after { right: -1px; top: -1px; border-right: 2px solid #4de2ff; border-top: 2px solid #4de2ff; }
+  &::before { left: -1px; bottom: -1px; border-left: 2px solid var(--color-accent); border-bottom: 2px solid var(--color-accent); }
+  &::after { right: -1px; top: -1px; border-right: 2px solid var(--color-accent); border-top: 2px solid var(--color-accent); }
   padding: var(--card-pad-y) var(--card-pad-x);
   height: calc(100vh - 56px);
   height: calc(var(--kb-vh, 100dvh) - 56px);
@@ -854,8 +920,8 @@
   @apply ml-auto text-[11px] text-muted;
   font-family: var(--font-mono-ui);
   letter-spacing: 0.06em;
-  &::before { content: '[ '; color: #4de2ff; }
-  &::after { content: ' ]'; color: #4de2ff; }
+  &::before { content: '[ '; color: var(--color-accent); }
+  &::after { content: ' ]'; color: var(--color-accent); }
   @media (max-width: 640px) { font-size: 10px; }
 }
 
@@ -927,14 +993,14 @@
   border-bottom-left-radius: 4px;
   border-color: rgba(77, 226, 255, 0.42);
   /* 半透明底：透出下层卡片/页面，仍保留 HUD 网格与荧光质感。 */
-  background-color: rgba(6, 17, 31, 0.76);
+  background-color: var(--color-panel);
   background-image:
     linear-gradient(rgba(77, 226, 255, 0.055) 1px, transparent 1px),
     linear-gradient(90deg, rgba(77, 226, 255, 0.055) 1px, transparent 1px),
     radial-gradient(circle at 82% 0%, rgba(77, 226, 255, 0.14), transparent 56%);
   background-size: 32px 32px, 32px 32px, 100% 100%;
   box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.08), 0 0 22px rgba(77, 226, 255, 0.08);
-  color: #e8faff;
+  color: var(--color-ink);
   &::before {
     content: '';
     position: absolute;
@@ -942,14 +1008,14 @@
     pointer-events: none;
     opacity: 0.62;
     background:
-      linear-gradient(#4de2ff, #4de2ff) left top / 22px 2px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) left top / 2px 22px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) right top / 22px 2px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) right top / 2px 22px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) left bottom / 22px 2px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) left bottom / 2px 22px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) right bottom / 22px 2px no-repeat,
-      linear-gradient(#4de2ff, #4de2ff) right bottom / 2px 22px no-repeat;
+      linear-gradient(var(--color-accent), var(--color-accent)) left top / 22px 2px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) left top / 2px 22px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) right top / 22px 2px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) right top / 2px 22px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) left bottom / 22px 2px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) left bottom / 2px 22px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) right bottom / 22px 2px no-repeat,
+      linear-gradient(var(--color-accent), var(--color-accent)) right bottom / 2px 22px no-repeat;
   }
   &::after {
     content: '';
@@ -975,7 +1041,7 @@
   @apply mb-1 flex items-center justify-between gap-2 text-[10px] leading-none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
-  color: #4de2ff;
+  color: var(--color-accent);
   @media (max-width: 640px) {
     font-size: 9px;
     letter-spacing: 0.1em;
@@ -983,7 +1049,7 @@
 }
 @utility kb-chat-hud-time {
   @apply shrink-0;
-  color: rgba(127, 155, 176, 0.92);
+  color: var(--color-muted);
   letter-spacing: 0.04em;
 }
 @utility kb-chat-thinking {
@@ -991,7 +1057,7 @@
   @apply flex items-center gap-1.5 text-[12px] leading-none;
   font-family: var(--font-mono-ui);
   letter-spacing: 0.02em;
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
 }
 @utility kb-chat-scan {
   /* 检索扫描条：气泡内一条循环的荧光扫描线，表达「正在扫描索引」。 */
@@ -1004,7 +1070,7 @@
     left: 0;
     width: 30%;
     height: 100%;
-    background: #4de2ff;
+    background: var(--color-accent);
     box-shadow: 0 0 8px rgba(77, 226, 255, 0.8);
     animation: kb-chat-scan-sweep 1.4s ease-in-out infinite;
   }
@@ -1015,7 +1081,7 @@
 }
 @utility kb-chat-dot {
   @apply inline-block size-1.5 rounded-full;
-  background: #4de2ff;
+  background: var(--color-accent);
   box-shadow: 0 0 6px rgba(77, 226, 255, 0.7);
   animation: kb-chat-dot-pulse 1.1s ease-in-out infinite;
 }
@@ -1034,7 +1100,7 @@
 }
 @utility kb-chat-reply-empty {
   @apply text-[13px] leading-relaxed;
-  color: #9db2c4;
+  color: var(--color-muted);
 }
 @utility kb-chat-failure {
   /* 告警态：系统告警色，只用于失败，不与常规青色混淆。 */
@@ -1055,20 +1121,20 @@
   @apply inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs leading-normal no-underline;
   border-color: rgba(77, 226, 255, 0.42);
   background: rgba(77, 226, 255, 0.1);
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease;
   &:hover {
-    border-color: #4de2ff;
+    border-color: var(--color-accent);
     background: rgba(77, 226, 255, 0.18);
   }
 }
 
-/* 开场助手气泡：模拟 AI 的一条开场回复——只保留「本页导览」TOC 分组，欢迎语作为分组说明。
+/* 页面总结气泡：页面摘要 + 本页导览两组，沿用同一套阅读面板与链接样式。
    导览锚点 id 与正文 / 搜索索引共用真源；链接与搜索结果同款，保持对话内一致。 */
 @utility kb-chat-welcome-text {
   @apply mb-2 text-sm leading-relaxed;
-  color: #e8faff;
+  color: var(--color-ink);
   @media (max-width: 640px) { margin-bottom: 6px; }
 }
 @utility kb-chat-welcome-group {
@@ -1077,17 +1143,17 @@
 }
 @utility kb-chat-welcome-label {
   @apply text-xs font-semibold;
-  color: #4de2ff;
+  color: var(--color-accent);
   letter-spacing: 0.08em;
 }
 @utility kb-chat-welcome-link {
   /* 对话内文字链接：热区贴合文字本身（不占满整行），完整显示标题，长标题可换行。 */
   @apply inline-block max-w-full text-left text-sm leading-snug no-underline;
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   overflow-wrap: anywhere;
   transition: color 0.18s ease, text-decoration-color 0.18s ease;
   &:hover {
-    color: #b6f4ff;
+    color: var(--color-accent);
     text-decoration: underline;
     text-decoration-color: currentColor;
     text-underline-offset: 2px;
@@ -1099,6 +1165,60 @@
   @media (max-width: 640px) { margin-top: 12px; }
 }
 
+/* 输入态联想词浮层：独立于对话流，只在输入栏上方出现；点击条目跳转，回车仍直接对话。 */
+body.kb-chat-page .kb-chat-suggestions[hidden] { display: none; }
+@utility kb-chat-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(320px, 46vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+  border: 1px solid rgba(77, 226, 255, 0.32);
+  border-radius: 8px;
+  background-color: var(--kb-chrome-panel);
+  background-image: linear-gradient(var(--kb-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  box-shadow: var(--kb-chrome-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  &::before {
+    content: '站内联想 · ENTER 发起对话';
+    flex: none;
+    padding: 0 2px 5px;
+    color: var(--color-accent);
+    font-family: var(--font-mono-ui);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  @media (max-width: 640px) {
+    bottom: calc(100% + 6px);
+    max-height: min(280px, 38vh);
+    padding: 7px 8px;
+    &::before { font-size: 9px; }
+  }
+}
+@utility kb-chat-suggestion {
+  @apply py-1.5 pr-2 text-[12px];
+  border-radius: 4px;
+  transition: background-color 0.18s ease;
+  &:hover,
+  &.is-active {
+    background: rgba(77, 226, 255, 0.12);
+  }
+  @media (max-width: 640px) { font-size: 12px; }
+}
+@utility kb-chat-suggestion-empty {
+  @apply px-2 py-1.5 text-[12px];
+  color: var(--color-muted);
+}
+
 @utility kb-chat-composer {
   /* 终端命令行：方角 + 荧光描边 + 前置命令提示符，沉底作为唯一主焦点。 */
   @apply flex items-center gap-2 rounded-[6px] border bg-panel py-1.5 pl-3 pr-1.5 shadow-card;
@@ -1106,7 +1226,7 @@
   &::before {
     content: '›';
     @apply shrink-0 text-base leading-none;
-    color: #4de2ff;
+    color: var(--color-accent);
     font-family: var(--font-mono-ui);
     text-shadow: 0 0 8px rgba(77, 226, 255, 0.7);
   }
@@ -1163,14 +1283,14 @@
 @utility kb-chat-reply-head {
   @apply mb-2 flex items-center gap-2 border-b pb-1.5 text-[12px];
   border-color: rgba(77, 226, 255, 0.18);
-  color: rgba(127, 155, 176, 0.92);
+  color: var(--color-muted);
   @media (max-width: 640px) { margin-bottom: 6px; }
 }
 @utility kb-chat-reply-avatar {
   @apply grid size-5 shrink-0 place-items-center rounded-full text-[11px] leading-none;
   border: 1px solid rgba(77, 226, 255, 0.35);
   background: rgba(77, 226, 255, 0.1);
-  color: #4de2ff;
+  color: var(--color-accent);
 }
 @utility kb-chat-reply-label {
   @apply min-w-0 truncate;
@@ -1181,13 +1301,13 @@
   margin-left: auto;
   border-color: rgba(77, 226, 255, 0.42);
   background: rgba(77, 226, 255, 0.1);
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
   &:hover {
-    border-color: #4de2ff;
+    border-color: var(--color-accent);
     background: rgba(77, 226, 255, 0.18);
-    color: #b6f4ff;
+    color: var(--color-accent);
   }
   &:disabled {
     opacity: 0.6;
@@ -1198,8 +1318,16 @@
     font-size: 10px;
   }
 }
-/* 相机/复制图标：统一 header/气泡操作按钮，线稿随 currentColor 荧光青。 */
+/* 相机/复制/齿轮图标：统一 header/气泡操作按钮，线稿随 currentColor 荧光青。 */
 @utility kb-camera-icon {
+  @apply block size-3.5 shrink-0;
+  @media (max-width: 640px) { @apply size-3; }
+}
+@utility kb-gear-icon {
+  @apply block size-3.5 shrink-0;
+  @media (max-width: 640px) { @apply size-3; }
+}
+@utility kb-md-icon {
   @apply block size-3.5 shrink-0;
   @media (max-width: 640px) { @apply size-3; }
 }
@@ -1213,39 +1341,43 @@
   font-family: var(--font-mono-ui);
   letter-spacing: 0.02em;
 }
-/* 所有助手气泡右下角统一操作条：相机存图 + 复制纯文本。
-   容器绝对定位右下角，气泡补右侧内边距避免遮挡末行/链接文字。 */
+/* 所有助手气泡统一操作条：相机存图 + 复制 Markdown。
+   操作条插在气泡所在对话行之后，完全位于气泡外部，不占正文宽度；两个图标共用同一套按钮样式。 */
 body.kb-chat-page .kb-bubble-with-actions {
-  padding-right: 66px;
-  @media (max-width: 640px) { padding-right: 62px; }
+  padding-right: var(--kb-bubble-pad-x);
 }
 body.kb-chat-page .kb-bubble-actions {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  z-index: 3;
+  position: static;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
-  @media (max-width: 640px) { right: 8px; bottom: 7px; gap: 4px; }
+  @media (max-width: 640px) { gap: 4px; }
+}
+body.kb-chat-page .kb-bubble-actions-outside {
+  width: 100%;
+  min-width: 0;
+  margin-top: -8px;
+  @media (max-width: 640px) { margin-top: -6px; }
 }
 body.kb-chat-page .kb-bubble-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   min-width: 24px;
   min-height: 24px;
   padding: 3px;
   border-radius: 8px;
-  border-color: rgba(77, 226, 255, 0.42);
-  background-color: rgba(6, 17, 31, 0.82);
-  color: #7ce9ff;
+  border: 1px solid var(--color-accent-deep);
+  background-color: var(--kb-chrome-panel);
+  color: var(--color-accent-deep);
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
   &:hover {
-    border-color: #4de2ff;
+    border-color: var(--color-accent);
     background: rgba(77, 226, 255, 0.18);
-    color: #b6f4ff;
+    color: var(--color-accent);
   }
   &:disabled { opacity: 0.6; cursor: wait; }
   @media (max-width: 640px) { min-width: 22px; min-height: 22px; padding: 2px; }
@@ -1256,7 +1388,7 @@ body.kb-chat-page .kb-bubble-action {
 @utility kb-chat-reply-item {
   /* 检索结果：终端引用行，前置荧光方块标记，像一列命中项。 */
   @apply block w-full min-w-0 truncate text-left text-sm leading-snug no-underline;
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   padding-left: 12px;
   position: relative;
   transition: color 0.18s ease, text-decoration-color 0.18s ease;
@@ -1267,12 +1399,12 @@ body.kb-chat-page .kb-bubble-action {
     top: 0.55em;
     width: 5px;
     height: 5px;
-    background: #4de2ff;
+    background: var(--color-accent);
     box-shadow: 0 0 6px rgba(77, 226, 255, 0.7);
   }
   &:hover,
   &.is-active {
-    color: #b6f4ff;
+    color: var(--color-accent);
     text-decoration: underline;
     text-decoration-color: currentColor;
     text-underline-offset: 2px;
@@ -1281,35 +1413,59 @@ body.kb-chat-page .kb-bubble-action {
 @utility kb-chat-hit {
   @apply font-semibold;
   /* 覆盖浏览器 <mark> 默认黄底，保持纯文字强调。 */
-  color: #ffffff;
+  color: var(--color-ink);
   background: transparent;
   padding: 0;
   border-radius: 0;
 }
-
-@utility kb-chat-foot {
-  @apply mt-2.5 shrink-0 text-center text-[11px] text-muted;
-  font-family: var(--font-mono-ui);
-  letter-spacing: 0.04em;
-  opacity: 0.8;
-  @media (max-width: 640px) {
-    margin-top: 8px;
-    font-size: 10px;
+@utility kb-chat-answer {
+  /* AI 文本回复：安静阅读段落，不套用检索结果的荧光引用行。 */
+  @apply flex flex-col gap-1.5;
+}
+@utility kb-chat-answer-text {
+  @apply m-0 text-sm leading-relaxed;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  @media (max-width: 640px) { font-size: 13px; }
+}
+/* AI 回复行内 Markdown 链接：贴合正文行高，显示为可点击强调色，长链接可换行。 */
+@utility kb-chat-answer-link {
+  @apply inline text-sm no-underline;
+  color: var(--color-accent-deep);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+  &:hover {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+    text-underline-offset: 2px;
   }
+  @media (max-width: 640px) { font-size: 13px; }
+}
+@utility kb-chat-answer-list {
+  @apply m-0 flex flex-col gap-1 pl-4;
+  list-style: disc;
+  & li::marker { color: var(--color-accent); }
+}
+@utility kb-chat-answer-sources {
+  @apply mt-2 flex flex-col items-start gap-1;
 }
 
 /* ---- 整页对话流 ----
    页面不再分「首屏对话卡 + 下方正文」，而是标题用户气泡、章节助手气泡、
-   开场助手气泡与动态搜索轮共同构成一条消息流；顶栏与输入栏分别固定在上下两端。 */
+   页面总结助手气泡与动态搜索轮共同构成一条消息流；顶栏与输入栏分别固定在上下两端。 */
 body.kb-chat-page {
   --kb-topbar-h: 72px;
   --kb-dock-h: 96px;
   --kb-frame-inset: 8px;
+  /* 底边单独取 0，让终端边框贴住窗口底部；顶部与左右仍保留科幻留白。 */
+  --kb-frame-bottom-inset: 0px;
   --kb-window-width: 880px;
 }
 body.kb-chat-page .kb-main {
   margin-top: calc(var(--kb-topbar-h) + var(--kb-frame-inset) + 20px);
-  padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-inset) + 28px);
+  padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-bottom-inset) + 28px);
 }
 /* HUD 顶栏与输入栏收窄到同一个居中窗口宽度，贴齐终端边框的上下边。 */
 body.kb-chat-page .kb-topbar {
@@ -1320,7 +1476,7 @@ body.kb-chat-page .kb-topbar {
   transform: translateX(-50%);
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
-  background-color: #06111f;
+  background-color: var(--kb-chrome-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1337,7 +1493,7 @@ body.kb-chat-page::before {
   pointer-events: none;
 }
 body.kb-chat-page .kb-chat-dock {
-  bottom: var(--kb-frame-inset);
+  bottom: var(--kb-frame-bottom-inset);
   width: min(var(--kb-window-width), calc(100% - var(--kb-frame-inset) * 2));
 }
 body.kb-chat-page .kb-footer { display: none; }
@@ -1349,7 +1505,7 @@ body.kb-chat-page .kb-footer { display: none; }
   }
   body.kb-chat-page .kb-main {
     margin-top: calc(var(--kb-topbar-h) + var(--kb-frame-inset) + 14px);
-    padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-inset) + 20px);
+    padding-bottom: calc(var(--kb-dock-h) + var(--kb-frame-bottom-inset) + 20px);
   }
   body.kb-chat-page .kb-topbar {
     border-top-left-radius: 12px;
@@ -1362,7 +1518,7 @@ body.kb-chat-page .kb-footer { display: none; }
 @utility kb-page-frame {
   position: fixed;
   top: var(--kb-frame-inset, 8px);
-  bottom: var(--kb-frame-inset, 8px);
+  bottom: var(--kb-frame-bottom-inset, 0px);
   left: 50%;
   transform: translateX(-50%);
   width: min(var(--kb-window-width, 880px), calc(100% - var(--kb-frame-inset, 8px) * 2));
@@ -1385,15 +1541,15 @@ body.kb-chat-page .kb-footer { display: none; }
   &::before {
     left: -1px;
     bottom: -1px;
-    border-left: 2px solid #4de2ff;
-    border-bottom: 2px solid #4de2ff;
+    border-left: 2px solid var(--color-accent);
+    border-bottom: 2px solid var(--color-accent);
     border-bottom-left-radius: 16px;
   }
   &::after {
     right: -1px;
     top: -1px;
-    border-right: 2px solid #4de2ff;
-    border-top: 2px solid #4de2ff;
+    border-right: 2px solid var(--color-accent);
+    border-top: 2px solid var(--color-accent);
     border-top-right-radius: 16px;
   }
   @media (max-width: 640px) {
@@ -1436,13 +1592,12 @@ body.kb-chat-page .kb-footer { display: none; }
   @apply mt-1;
 }
 @utility kb-dialogue-bubble {
-  /* 与正文/列表助手气泡统一内边距：TOC 开场与动态气泡同款。 */
+  /* 与正文/列表助手气泡统一内边距：TOC 总结与动态气泡同款。 */
   @apply min-w-0;
 }
-/* TOC 开场与动态搜索回复的助手气泡：内边距与正文助手气泡（px-4 py-3.5 / 移动 12px）一致。 */
+/* TOC 总结与动态搜索回复的助手气泡：与正文助手气泡共用阅读内边距，右侧不再给气泡内图标留位。 */
 body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
-  padding: 14px 66px 14px 16px;
-  @media (max-width: 640px) { padding: 12px 62px 12px 12px; }
+  padding: var(--kb-bubble-pad-y) var(--kb-bubble-pad-x);
 }
 @utility kb-dialogue-turns {
   @apply flex w-full flex-col gap-3;
@@ -1458,14 +1613,14 @@ body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
   right: auto;
   width: min(100%, 880px);
   transform: translateX(-50%);
-  padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+  padding: 8px 20px calc(5px + env(safe-area-inset-bottom));
   border-top-color: rgba(77, 226, 255, 0.32);
-  background-color: rgba(6, 17, 31, 0.92);
-  background-image: linear-gradient(rgba(77, 226, 255, 0.035) 1px, transparent 1px);
+  background-color: var(--kb-chrome-panel);
+  background-image: linear-gradient(var(--kb-grid-line) 1px, transparent 1px);
   background-size: 24px 24px;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.45), 0 -1px 0 rgba(77, 226, 255, 0.12);
+  box-shadow: var(--kb-chrome-shadow);
   &::before {
     content: '';
     position: absolute;
@@ -1473,31 +1628,144 @@ body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
     top: -1px;
     width: 18px;
     height: 2px;
-    background: #4de2ff;
+    background: var(--color-accent);
     box-shadow: 0 0 8px rgba(77, 226, 255, 0.8);
   }
   @media (max-width: 640px) {
-    padding: 8px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    padding: 6px max(14px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
     &::before { left: 14px; }
   }
+}
+
+/* 底部输入栏上方的面包屑：沿用终端等宽小字，只显示一行，当前页高亮。 */
+body.kb-chat-page .kb-chat-dock .kb-breadcrumbs {
+  margin: 0 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+body.kb-chat-page .kb-chat-dock .kb-breadcrumbs a { color: var(--color-accent-deep); text-decoration: none; }
+body.kb-chat-page .kb-chat-dock .kb-breadcrumbs [aria-current="page"] { color: var(--color-ink); font-weight: 600; }
+@media (max-width: 640px) {
+  body.kb-chat-page .kb-chat-dock .kb-breadcrumbs { font-size: 10px; }
+}
+
+/* AI 配置面板：用户自行填写，配置只保存在浏览器 localStorage。沿用终端边框与可读性表单。 */
+body.kb-chat-page .kb-ai-settings[hidden] { display: none; }
+@utility kb-ai-settings {
+  @apply fixed inset-0 z-[80] flex items-center justify-center p-4;
+}
+@utility kb-ai-settings-backdrop {
+  @apply absolute inset-0 bg-black/60;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+@utility kb-ai-settings-panel {
+  @apply relative w-full max-w-[520px] overflow-y-auto rounded-[10px] border p-4 shadow-card;
+  max-height: min(82vh, 720px);
+  border-color: var(--color-line);
+  background-color: var(--kb-chrome-panel);
+  background-image: linear-gradient(var(--kb-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--kb-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--color-ink);
+  @media (max-width: 640px) { @apply p-3; max-height: 86vh; }
+}
+@utility kb-ai-settings-head {
+  @apply flex items-start justify-between gap-3;
+}
+@utility kb-ai-settings-kicker {
+  @apply block text-[10px] font-semibold uppercase;
+  color: var(--color-accent);
+  font-family: var(--font-mono-ui);
+  letter-spacing: 0.16em;
+}
+body.kb-chat-page .kb-ai-settings-head h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+@utility kb-ai-settings-close {
+  @apply grid size-7 shrink-0 place-items-center rounded-[5px] border text-base leading-none;
+  border-color: var(--color-line);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  &:hover { color: var(--color-accent); border-color: var(--color-accent); }
+}
+@utility kb-ai-settings-note {
+  @apply my-3 text-[12px] leading-relaxed;
+  color: var(--color-muted);
+}
+@utility kb-ai-settings-grid {
+  @apply flex flex-col gap-3;
+}
+@utility kb-ai-settings-field {
+  @apply flex flex-col gap-1.5 text-[12px];
+  color: var(--color-muted);
+  & input, & select, & textarea {
+    @apply w-full rounded-[5px] border px-2.5 py-2 text-[13px];
+    border-color: var(--color-line);
+    background: var(--color-panel);
+    color: var(--color-ink);
+    outline: none;
+    font-family: inherit;
+    &:focus { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-button-ring); }
+    &::placeholder { color: var(--color-muted); }
+  }
+  & textarea { resize: vertical; min-height: 62px; line-height: 1.5; }
+}
+@utility kb-ai-settings-check {
+  @apply flex-row items-center gap-2;
+  & input { @apply size-4; accent-color: var(--color-accent); }
+}
+@utility kb-ai-settings-actions {
+  @apply mt-4 flex flex-wrap items-center gap-2;
+}
+@utility kb-ai-settings-save {
+  @apply rounded-[5px] border px-3 py-2 text-[12px] font-semibold;
+  border-color: var(--color-button-border);
+  background: var(--color-button);
+  color: var(--color-on-accent);
+  cursor: pointer;
+  &:hover { box-shadow: 0 0 12px var(--color-button-ring); }
+}
+@utility kb-ai-settings-clear {
+  @apply rounded-[5px] border px-3 py-2 text-[12px];
+  border-color: var(--color-line);
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  &:hover { border-color: var(--color-accent); color: var(--color-accent); }
+}
+@utility kb-ai-settings-status {
+  @apply text-[11px];
+  color: var(--color-accent-deep);
 }
 
 /* 回到最新：浮在输入栏上方的终端胶囊，上滑离开底部才出现；贴合内容列窗口宽度。 */
 @utility kb-back-to-latest {
   @apply fixed z-30 flex items-center gap-1.5 border px-3.5 py-1.5;
   left: 50%;
-  bottom: calc(var(--kb-dock-h, 96px) + var(--kb-frame-inset, 8px) + 10px);
+  bottom: calc(var(--kb-dock-h, 96px) + var(--kb-frame-bottom-inset, 0px) + 10px);
   transform: translate(-50%, 8px);
   width: auto;
   border-color: rgba(77, 226, 255, 0.5);
   border-radius: 999px;
-  background-color: rgba(6, 17, 31, 0.92);
+  background-color: var(--kb-chrome-panel);
   background-image: linear-gradient(rgba(77, 226, 255, 0.06) 1px, transparent 1px);
   background-size: 20px 20px;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 0 18px rgba(77, 226, 255, 0.16), inset 0 0 0 1px rgba(77, 226, 255, 0.08);
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   font-family: var(--font-mono-ui);
   font-size: 12px;
   line-height: 1.4;
@@ -1513,72 +1781,13 @@ body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
     pointer-events: auto;
     transform: translate(-50%, 0);
   }
-  &:hover { color: #b6f4ff; border-color: rgba(77, 226, 255, 0.8); }
-  &:focus-visible { outline: 2px solid #4de2ff; outline-offset: 2px; }
+  &:hover { color: var(--color-accent); border-color: rgba(77, 226, 255, 0.8); }
+  &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   & .kb-back-to-latest-icon {
     font-size: 14px;
     line-height: 1;
-    color: #4de2ff;
+    color: var(--color-accent);
   }
-}
-
-@utility kb-code-block {
-  @apply my-4 overflow-hidden rounded-[10px] border border-code-border bg-code-surface shadow-card;
-  & pre {
-    margin: 0;
-    padding: 14px 16px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    color: var(--color-code-ink);
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  & pre code {
-    display: block;
-    min-width: max-content;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font-size: 12.5px;
-    line-height: 1.7;
-  }
-  & pre .line { display: block; min-height: 1.7em; }
-}
-
-@utility kb-code-bar {
-  @apply flex items-center justify-between gap-3 border-b border-code-border bg-code-bar px-3.5 py-1.5 pl-3.5;
-  @media (max-width: 640px) { gap: 10px; padding-inline: 10px; }
-}
-
-@utility kb-code-lang {
-  @apply min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-code-muted;
-}
-
-@utility kb-code-copy {
-  width: auto;
-  flex: 0 0 auto;
-  min-width: 72px;
-  min-height: 36px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-code-border);
-  border-radius: 6px;
-  background: #2d333b;
-  color: var(--color-code-ink);
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
-  white-space: nowrap;
-  &:hover { border-color: #9fbcff; color: #9fbcff; }
-  &[data-state="copied"] {
-    border-color: #3fb950;
-    background: #1f6f3f;
-    color: #ffffff;
-  }
-  &[data-state="error"] { border-color: #f97583; color: #f97583; }
-  @media (max-width: 640px) { min-height: 44px; }
 }
 
 @utility kb-doc-card {
@@ -1612,7 +1821,8 @@ body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
   line-height: 1.45;
   color: var(--color-ink);
 }
-/* 用户标题气泡仍保留语义 h2/h3 与锚点 id，但字号/颜色继承用户气泡，避免正文标题样式反客为主。 */
+/* 用户标题气泡仍保留语义 h1/h2/h3 与锚点 id，但字号/颜色继承用户气泡，避免正文标题样式反客为主。 */
+.kb-thread-bubble-user h1,
 .kb-thread-bubble-user h2,
 .kb-thread-bubble-user h3 {
   margin: 0;
@@ -1631,14 +1841,14 @@ body.kb-chat-page .kb-chat-bubble {
   overflow: hidden;
   border: 1px solid rgba(77, 226, 255, 0.42);
   border-radius: 12px;
-  background-color: rgba(6, 17, 31, 0.76);
+  background-color: var(--color-panel);
   background-image:
     linear-gradient(rgba(77, 226, 255, 0.055) 1px, transparent 1px),
     linear-gradient(90deg, rgba(77, 226, 255, 0.055) 1px, transparent 1px),
     radial-gradient(circle at 82% 0%, rgba(77, 226, 255, 0.14), transparent 56%);
   background-size: 32px 32px, 32px 32px, 100% 100%;
   box-shadow: inset 0 0 0 1px rgba(77, 226, 255, 0.08), 0 0 22px rgba(77, 226, 255, 0.08);
-  color: #e8faff;
+  color: var(--color-ink);
 }
 body.kb-chat-page .kb-chat-bubble-user {
   font-size: 14px;
@@ -1656,14 +1866,14 @@ body.kb-chat-page .kb-chat-bubble::before {
   pointer-events: none;
   opacity: 0.62;
   background:
-    linear-gradient(#4de2ff, #4de2ff) left top / 22px 2px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) left top / 2px 22px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) right top / 22px 2px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) right top / 2px 22px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) left bottom / 22px 2px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) left bottom / 2px 22px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) right bottom / 22px 2px no-repeat,
-    linear-gradient(#4de2ff, #4de2ff) right bottom / 2px 22px no-repeat;
+    linear-gradient(var(--color-accent), var(--color-accent)) left top / 22px 2px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) left top / 2px 22px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) right top / 22px 2px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) right top / 2px 22px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) left bottom / 22px 2px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) left bottom / 2px 22px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) right bottom / 22px 2px no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) right bottom / 2px 22px no-repeat;
 }
 body.kb-chat-page .kb-chat-bubble::after {
   content: '';
@@ -1683,7 +1893,7 @@ body.kb-chat-page .kb-chat-bubble > :not(.kb-bubble-actions) {
   position: relative;
   z-index: 1;
 }
-/* 列表插入条目的「查看原文」：作为简介气泡内的终端引用行，不再用整卡覆盖链接。 */
+/* 列表插入条目的「查看全文」：作为简介气泡内的终端引用行，不再用整卡覆盖链接。 */
 .kb-list-source {
   margin-top: 8px;
   padding-top: 8px;
@@ -1692,14 +1902,14 @@ body.kb-chat-page .kb-chat-bubble > :not(.kb-bubble-actions) {
   color: var(--color-muted);
 }
 .kb-list-source-link {
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   text-decoration: none;
 }
 .kb-list-source-link::after {
   content: ' →';
 }
 .kb-list-source-link:hover {
-  color: #b6f4ff;
+  color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1713,19 +1923,117 @@ body.kb-chat-page .kb-chat-bubble > :not(.kb-bubble-actions) {
 .kb-thread-bubble-assistant > :last-child { margin-bottom: 0; }
 
 /* 对话卡是正文容器的首卡：正文链接规则不能覆盖对话条目的样式。
-   开场导览/入口与搜索结果都是气泡内纯文字链接。 */
+   总结导览/入口与搜索结果都是气泡内纯文字链接。 */
 .kb-prose a.kb-chat-reply-item,
 .kb-prose a.kb-chat-welcome-link {
-  color: #7ce9ff;
+  color: var(--color-accent-deep);
   text-decoration: none;
 }
 .kb-prose a.kb-chat-reply-item:hover,
 .kb-prose a.kb-chat-reply-item.is-active,
 .kb-prose a.kb-chat-welcome-link:hover {
-  color: #b6f4ff;
+  color: var(--color-accent);
   text-decoration: underline;
   text-decoration-color: currentColor;
   text-underline-offset: 2px;
+}
+
+/* ---- 可读性对话流 ----
+   外层终端边框、HUD 顶栏、底部输入栏继续维持科幻风格；气泡内部改为安静的阅读面板：
+   去掉网格、扫描线与四角角标，放大正文与行距，用左右对齐和底色区分角色。 */
+body.kb-chat-page {
+  --kb-bubble-pad-y: 16px;
+  --kb-bubble-pad-x: 18px;
+  --kb-bubble-text: 15px;
+  --kb-bubble-leading: 1.75;
+}
+@media (max-width: 640px) {
+  body.kb-chat-page {
+    --kb-bubble-pad-y: 14px;
+    --kb-bubble-pad-x: 14px;
+  }
+}
+body.kb-chat-page .kb-conversation-stream { gap: 18px; }
+body.kb-chat-page .kb-thread { gap: 18px; }
+body.kb-chat-page .kb-chat-bubble {
+  background-image: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26);
+  font-size: var(--kb-bubble-text);
+  line-height: var(--kb-bubble-leading);
+}
+/* 关闭气泡内的 HUD 角标与扫描线；科幻感只保留在整页边框与固定栏。 */
+body.kb-chat-page .kb-chat-bubble::before,
+body.kb-chat-page .kb-chat-bubble::after { content: none; }
+body.kb-chat-page .kb-chat-bubble-user {
+  max-width: 82%;
+  padding: 10px 14px;
+  border-color: rgba(77, 226, 255, 0.26);
+  border-radius: 14px 14px 4px 14px;
+  background-color: var(--kb-user-bubble-bg);
+  color: var(--color-ink);
+  font-weight: 400;
+  line-height: 1.6;
+}
+body.kb-chat-page .kb-chat-bubble-assistant {
+  width: 100%;
+  padding: var(--kb-bubble-pad-y) var(--kb-bubble-pad-x);
+  border-color: rgba(77, 226, 255, 0.2);
+  border-left: 2px solid rgba(77, 226, 255, 0.55);
+  border-radius: 14px 14px 14px 4px;
+  background-color: var(--kb-assistant-bubble-bg);
+  color: var(--color-ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+}
+/* TOC 总结与动态搜索回复沿用正文助手气泡的阅读内边距。 */
+body.kb-chat-page .kb-chat-bubble-assistant.kb-dialogue-bubble {
+  padding: var(--kb-bubble-pad-y) var(--kb-bubble-pad-x);
+}
+body.kb-chat-page .kb-thread-bubble-assistant p,
+body.kb-chat-page .kb-thread-bubble-assistant li {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+body.kb-chat-page .kb-thread-bubble-assistant > :last-child { margin-bottom: 0; }
+/* 插入条目简介完整显示，不再沿用卡片摘要的两行截断。 */
+body.kb-chat-page .kb-list-summary {
+  display: block;
+  margin: 0;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.75;
+}
+body.kb-chat-page .kb-list-source {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(77, 226, 255, 0.2);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+/* 浅色主题下只降低阴影与边框亮度，终端网格、角标、层级结构全部保留。 */
+@media (prefers-color-scheme: light) {
+  body.kb-chat-page .kb-chat-bubble { box-shadow: 0 8px 24px rgba(18, 49, 75, 0.08); }
+  body.kb-chat-page .kb-chat-bubble-user { border-color: var(--color-line); }
+  body.kb-chat-page .kb-chat-bubble-assistant {
+    border-color: var(--color-line);
+    border-left-color: var(--color-accent);
+    box-shadow: 0 10px 28px rgba(18, 49, 75, 0.09);
+  }
+  .kb-page-frame {
+    border-color: var(--color-line);
+    box-shadow: inset 0 0 0 1px rgba(8, 127, 156, 0.05), inset 0 0 42px rgba(8, 127, 156, 0.04), 0 0 20px rgba(18, 49, 75, 0.08);
+  }
+  .kb-chat-dock {
+    border-top-color: var(--color-line);
+    box-shadow: 0 -8px 24px rgba(18, 49, 75, 0.1);
+  }
+  .kb-chat-suggestions {
+    border-color: var(--color-line);
+    box-shadow: 0 -8px 24px rgba(18, 49, 75, 0.12);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

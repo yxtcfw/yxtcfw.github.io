@@ -18,5 +18,15 @@
     "links": []
   },
   "h5": ["flowcard", "haoka87", "haomifi", "kakatx", "lm3", "xv1"],
-  "seo": { "sitemap": true }
+  "seo": { "sitemap": true },
+  "aiChat": {
+    "enabled": false,
+    "mode": "auto",
+    "provider": "openai-compatible",
+    "endpoint": "/api/chat",
+    "model": "",
+    "stream": false,
+    "systemPrompt": "",
+    "timeoutMs": 30000
+  }
 }

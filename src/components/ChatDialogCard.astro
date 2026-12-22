@@ -1,32 +1,71 @@
 ---
-// 整页对话流的开场助手气泡 + 底部固定输入栏。
-// 最后一条对话气泡只保留一个「本页导览」TOC 分组：欢迎语作为分组说明，下面是本页 H2 锚点链接；
-// 点击锚点滚到上方对应章节气泡。输入框 fixed 在页面最下方，提问后生成右侧用户气泡 + 左侧助手搜索结果气泡，
-// 追加到整页对话流末尾，并自动滚到最新一条。打开页面时也默认停在最新一条。
-// 后期接真实 AI 只需替换脚本里的 requestAssistantReply(query)，契约 Promise<Result[]> 不变。
+// 整页对话流的页面总结气泡 + 底部固定输入栏。
+// 最后一条对话气泡是页面总结：先显示 frontmatter 摘要，再显示「本页导览」H1 锚点链接；
+// 点击锚点滚到上方对应章节气泡。输入框 fixed 在页面最下方。
+// 两种交互严格分开：只输入不发送 = 本地站内联想词浮层（仅列条目，不固化进对话、不写会话）；
+// 回车/发送 = 直接发起 AI 对话，并立即清空输入框。
+// AI 配置由用户在前端面板自行填写，只保存到当前浏览器 localStorage；静态配置仅作默认值，
+// 密钥不进源码或构建产物。发送时优先按用户配置直连 OpenAI 兼容接口，其次桥接/同源代理/本地回退。
+// 发送过的对话按页面路径保存到 sessionStorage，刷新后恢复；页面原文作为一篇正常 Markdown 文章进入 AI 上下文；
+// 顶栏复制/导出的 md 与 AI 上下文同源：七字段 frontmatter + 正文，用户对话写 H1，AI 回复写正文。
 // 无障碍：对话区 aria-live="polite"，思考占位 role="status"，失败态告警 + 重试；
-// Escape / 点击外部恢复开场气泡。所有助手气泡样式统一（无气泡内顶栏/身份行），右下角统一相机存图 + 复制文本；
-// 顶部 HUD 存图导出当前视口 1280×N，每条助手气泡存图导出 1280×720 科幻 HUD PNG。
+// Escape 只关闭联想词浮层，不删除已完成对话；清空会话只移除本页已保存的问答。
+// 所有助手气泡样式统一（无气泡内顶栏/身份行），相机存图 + 复制文本操作条统一放在气泡外部；
+// 顶部 HUD 存图保存当前可见页面 PNG，每条助手气泡存图先滚到对应气泡，再保存同一套页面外框与对应内容。
+import Breadcrumbs from './Breadcrumbs.astro';
 import { getContentSections } from '../content-sections.mjs';
-import { getSiteConfigForPath } from '../site.config.mjs';
+import { buildPageContext } from '../context-markdown.mjs';
+import { routeWithExpandedListSlots } from '../list-slot-markdown.mjs';
+import { getSiteConfigForPath, siteAiChat } from '../site.config.mjs';
 
 const { route } = Astro.props;
+const siteConfig = getSiteConfigForPath(Astro.url.pathname);
+// 页面 Markdown 在构建期展开列表插槽并清洗成一篇正常 Markdown 文章，浏览器端只接收安全文本。
+const pageContext = buildPageContext(routeWithExpandedListSlots(route));
+const pageMeta = {
+  title: String(route?.title || '').trim(),
+  summary: String(route?.summary || '').trim(),
+  category: String(route?.category || '').trim(),
+  tags: Array.isArray(route?.tags) ? route.tags.map((item) => String(item).trim()).filter(Boolean) : [],
+  keywords: Array.isArray(route?.keywords) ? route.keywords.map((item) => String(item).trim()).filter(Boolean) : [],
+  url: String(route?.url || Astro.url.pathname).trim(),
+  slug: String(route?.slug || '').trim(),
+  date: String(route?.date || '').trim(),
+  author: String(route?.author || '').trim(),
+};
 // 卡片名称与站点名称共用真源 content/<id>/site.config.json，分发后无需重写。
-const siteName = String(getSiteConfigForPath(Astro.url.pathname)?.name || '').trim() || '站点导航助手';
-// 本页导览只收 H2：H1 是用户提问气泡，H3 过于细碎，均不入导览。
-const pageSections = getContentSections(route).filter((section) => section.level === 2);
+const siteName = String(siteConfig?.name || '').trim() || '站点导航助手';
+// 站点静态配置只作为表单默认值；用户配置在浏览器端覆盖，密钥不进静态 HTML。
+const aiChatDefaults = siteAiChat(siteConfig);
+// 页面摘要取 frontmatter summary；导览只收 H1，H1 标题是右侧用户气泡且带锚点。
+const pageSummary = String(route?.summary || '').trim();
+const pageSections = getContentSections(route).filter((section) => section.level === 1);
+// 面包屑沿用统一路由真源，分发脚本会把 /hk/ 前缀重写到仓库根。
+const breadcrumbItems = Array.isArray(route?.breadcrumbItems) ? route.breadcrumbItems : [];
 ---
 
-<div class="kb-dialogue" data-chat-site-name={siteName}>
-  <!-- 开场助手气泡：构建期静态渲染，位于整页对话流末尾（最新一条）。
-       样式与正文/列表助手气泡统一：无气泡内 SYSTEM 顶栏、无 ✦站点名身份行；操作图标由运行时统一注入右下角。 -->
+<div
+  class="kb-dialogue"
+  data-chat-site-name={siteName}
+  data-ai-chat-config={JSON.stringify(aiChatDefaults)}
+  data-chat-page-context={pageContext}
+  data-chat-page-meta={JSON.stringify(pageMeta)}
+>
+  <!-- 页面总结气泡：构建期静态渲染，位于整页对话流末尾（最新一条）。
+       内容固定为「页面摘要 + 本页导览」两组；样式与正文/列表助手气泡统一：无气泡内 SYSTEM 顶栏、
+       无 ✦站点名身份行，操作条由运行时统一注入气泡外部。 -->
   <div class="kb-chat-row kb-chat-row-assistant kb-dialogue-welcome" data-chat-welcome>
     <div class="kb-chat-bubble kb-chat-bubble-assistant kb-dialogue-bubble">
       <div class="kb-chat-reply-items">
+        {pageSummary ? (
+          <div class="kb-chat-welcome-group">
+            <span class="kb-chat-welcome-label">页面摘要</span>
+            <p class="kb-chat-welcome-text">{pageSummary}</p>
+          </div>
+        ) : null}
         {pageSections.length ? (
           <div class="kb-chat-welcome-group">
             <span class="kb-chat-welcome-label">本页导览</span>
-            <p class="kb-chat-welcome-text">你好，我可以帮你检索全站内容，也能直接跳到本文章节。先看看这些：</p>
             {pageSections.slice(0, 3).map((section) => (
               <a class="kb-chat-welcome-link" href={`#${section.id}`} data-chat-anchor={section.id}>{section.title}</a>
             ))}
@@ -36,26 +75,87 @@ const pageSections = getContentSections(route).filter((section) => section.level
     </div>
   </div>
 
-  <!-- 提问与回复动态追加到这里（在开场气泡之后） -->
+  <!-- 提问与回复动态追加到这里（在页面总结气泡之后） -->
   <div class="kb-dialogue-turns" id="kb-chat-list" aria-label="对话记录" aria-live="polite" aria-relevant="additions text"></div>
 
-  <!-- 底部固定输入栏 -->
+  <!-- 底部固定输入栏：上方是构建期路由面包屑，下方不再显示限制说明。
+       联想词浮层独立于对话流，只在输入态出现；点击条目跳转，按回车/发送直接对话。 -->
   <div class="kb-chat-dock">
-    <div class="kb-chat-composer">
-      <label class="visually-hidden sr-only" for="kb-chat-search-input">向助手提问</label>
-      <input
-        id="kb-chat-search-input"
-        type="search"
-        placeholder="搜索页面、平台或办理入口"
-        autocomplete="off"
-        role="combobox"
-        aria-expanded="false"
-        aria-controls="kb-chat-list"
-        aria-autocomplete="list"
-      />
-      <button class="chat-dialog-card__send kb-chat-send" type="button" title="发送并搜索" aria-label="发送并搜索">↑</button>
+    <Breadcrumbs items={breadcrumbItems} />
+    <div class="kb-chat-search">
+      <div class="kb-chat-suggestions" id="kb-chat-suggestions" role="listbox" aria-label="站内联想词" hidden></div>
+      <div class="kb-chat-composer">
+        <label class="visually-hidden sr-only" for="kb-chat-search-input">向助手提问</label>
+        <input
+          id="kb-chat-search-input"
+          type="search"
+          placeholder="输入关键词联想 · 回车发起 AI 对话"
+          autocomplete="off"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="kb-chat-suggestions"
+          aria-autocomplete="list"
+        />
+        <button class="chat-dialog-card__send kb-chat-send" type="button" title="发送并对话" aria-label="发送并对话">↑</button>
+      </div>
     </div>
-    <p class="kb-chat-foot">结果来自站内目录 · 不生成新答案</p>
+  </div>
+
+  <!-- AI 配置面板：用户自行填写，只写入当前浏览器 localStorage，不进入静态产物。
+       模式包含浏览器直连、油猴桥接、同源代理与本地回退；密钥输入框不回显到页面源码。 -->
+  <div class="kb-ai-settings" data-ai-settings hidden>
+    <div class="kb-ai-settings-backdrop" data-ai-settings-close></div>
+    <div class="kb-ai-settings-panel" role="dialog" aria-modal="true" aria-labelledby="kb-ai-settings-title">
+      <div class="kb-ai-settings-head">
+        <div>
+          <span class="kb-ai-settings-kicker">LOCAL CONFIG</span>
+          <h2 id="kb-ai-settings-title">AI 对话配置</h2>
+        </div>
+        <button class="kb-ai-settings-close" type="button" data-ai-settings-close aria-label="关闭配置" title="关闭配置">×</button>
+      </div>
+      <p class="kb-ai-settings-note">配置只保存在当前浏览器（localStorage），不会上传到站点服务器。请勿在公共设备保存密钥；若接口不允许浏览器跨域，请改用桥接模式。</p>
+      <div class="kb-ai-settings-grid">
+        <label class="kb-ai-settings-field">
+          <span>模式</span>
+          <select data-ai-field="mode">
+            <option value="auto">自动（有桥接优先桥接，否则直连）</option>
+            <option value="direct">浏览器直连（推荐，密钥留在本机）</option>
+            <option value="bridge">油猴脚本桥接</option>
+            <option value="proxy">同源代理 /api/chat</option>
+            <option value="local">仅站内检索回退</option>
+          </select>
+        </label>
+        <label class="kb-ai-settings-field kb-ai-settings-check">
+          <input type="checkbox" data-ai-field="enabled" />
+          <span>启用 AI 对话（关闭时发送走站内检索回退）</span>
+        </label>
+        <label class="kb-ai-settings-field">
+          <span>接口地址（OpenAI 兼容 chat/completions）</span>
+          <input type="url" data-ai-field="endpoint" inputmode="url" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="kb-ai-settings-field">
+          <span>模型</span>
+          <input type="text" data-ai-field="model" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="kb-ai-settings-field">
+          <span>API Key（仅保存在当前浏览器）</span>
+          <input type="password" data-ai-field="apiKey" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="kb-ai-settings-field">
+          <span>系统提示词（可选）</span>
+          <textarea data-ai-field="systemPrompt" rows="3" spellcheck="false"></textarea>
+        </label>
+        <label class="kb-ai-settings-field">
+          <span>超时（毫秒，1000–120000）</span>
+          <input type="number" data-ai-field="timeoutMs" min="1000" max="120000" step="1000" />
+        </label>
+      </div>
+      <div class="kb-ai-settings-actions">
+        <button class="kb-ai-settings-save" type="button" data-ai-settings-save>保存到浏览器</button>
+        <button class="kb-ai-settings-clear" type="button" data-ai-settings-clear>清除配置</button>
+        <span class="kb-ai-settings-status" data-ai-settings-status role="status"></span>
+      </div>
+    </div>
   </div>
 
   <!-- 回到最新：上滑离开底部时浮出，点击平滑滚回最新一条，回到底部自动隐藏 -->
@@ -72,7 +172,8 @@ const pageSections = getContentSections(route).filter((section) => section.level
 </div>
 
 <script>
-  import { collectAssistantContent, downloadAssistantBubbleImage, downloadConversationImage } from '../chat-export-image.mjs';
+  import { collectAssistantMarkdown, downloadAssistantBubbleImage, downloadPageImage } from '../chat-export-image.mjs';
+  import { buildCombinedMarkdown, exportSlug } from '../context-markdown.mjs';
 
   // 相机/复制图标：header 与每条 AI 气泡共用，视觉与导出卡片一致。
   const CAMERA_ICON = '<svg class="kb-camera-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3.2l1.3-2h8l1.3 2H21v10.2a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 18.7z"/><circle cx="12" cy="13.8" r="3.3"/></svg><span class="kb-save-text visually-hidden sr-only">存图</span>';
@@ -81,11 +182,248 @@ const pageSections = getContentSections(route).filter((section) => section.level
   const boot = () => {
     const input = document.getElementById('kb-chat-search-input');
     const list = document.getElementById('kb-chat-list');
+    const suggestions = document.getElementById('kb-chat-suggestions');
+    const searchWrap = document.querySelector('.kb-chat-search');
     const dialogue = document.querySelector('.kb-dialogue');
     const stream = document.getElementById('kb-conversation-stream');
     const dock = document.querySelector('.kb-chat-dock');
-    if (!input || !list || !dialogue || !stream || !dock) return;
+    if (!input || !list || !suggestions || !searchWrap || !dialogue || !stream || !dock) return;
     const siteName = dialogue.dataset.chatSiteName || '站点助手';
+    const pageContext = String(dialogue.dataset.chatPageContext || '').trim();
+    const pageMeta = (() => {
+      try {
+        return JSON.parse(dialogue.dataset.chatPageMeta || '{}');
+      } catch (error) {
+        return { title: '', summary: '', category: '', tags: [], keywords: [], url: window.location.pathname, slug: '', date: '', author: '' };
+      }
+    })();
+    // AI 对话按页面路径保存在 sessionStorage：刷新恢复，关闭标签页即清空。
+    // AI 配置仍使用 localStorage，两者完全隔离；导出文件不带配置与密钥。
+    const CHAT_SESSION_KEY = `kb-ai-chat-session:${window.location.pathname}`;
+    let conversationLog = loadConversationLog();
+    let chatHistory = [];
+
+    // AI 配置分两层：站点静态配置只提供安全默认值；用户配置在浏览器面板自行填写，
+    // 仅保存到当前浏览器 localStorage。密钥只存在于用户浏览器，不进入源码或构建产物。
+    const AI_STORAGE_KEY = 'kb-ai-chat-config-v1';
+    const DIRECT_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+    const AI_MODES = new Set(['auto', 'direct', 'bridge', 'proxy', 'local']);
+    const aiDefaults = (() => {
+      try {
+        return { enabled: false, mode: 'auto', provider: 'openai-compatible', endpoint: '/api/chat', model: '', stream: false, systemPrompt: '', timeoutMs: 30000, ...JSON.parse(dialogue.dataset.aiChatConfig || '{}') };
+      } catch (error) {
+        return { enabled: false, mode: 'auto', provider: 'openai-compatible', endpoint: '/api/chat', model: '', stream: false, systemPrompt: '', timeoutMs: 30000 };
+      }
+    })();
+
+    function defaultUserConfig() {
+      return {
+        enabled: false,
+        mode: 'auto',
+        endpoint: DIRECT_ENDPOINT,
+        model: '',
+        apiKey: '',
+        systemPrompt: '',
+        timeoutMs: aiDefaults.timeoutMs || 30000,
+      };
+    }
+
+    function safeUserConfig(value) {
+      if (!value || typeof value !== 'object') return defaultUserConfig();
+      const mode = String(value.mode || 'auto').trim();
+      const timeout = Number(value.timeoutMs);
+      return {
+        enabled: value.enabled === true,
+        mode: AI_MODES.has(mode) ? mode : 'auto',
+        endpoint: String(value.endpoint || '').trim() || DIRECT_ENDPOINT,
+        model: String(value.model || '').trim(),
+        apiKey: String(value.apiKey || '').trim(),
+        systemPrompt: String(value.systemPrompt || '').trim(),
+        timeoutMs: Number.isFinite(timeout) ? Math.min(120000, Math.max(1000, Math.round(timeout))) : 30000,
+      };
+    }
+
+    function loadUserConfig() {
+      try {
+        const raw = window.localStorage.getItem(AI_STORAGE_KEY);
+        return raw ? safeUserConfig(JSON.parse(raw)) : defaultUserConfig();
+      } catch (error) {
+        return defaultUserConfig();
+      }
+    }
+
+    function saveUserConfig(config) {
+      window.localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(safeUserConfig(config)));
+    }
+
+    function clearUserConfig() {
+      window.localStorage.removeItem(AI_STORAGE_KEY);
+    }
+
+    let userConfig = loadUserConfig();
+
+    function effectiveAiConfig() {
+      const mode = AI_MODES.has(userConfig.mode) ? userConfig.mode : aiDefaults.mode;
+      return {
+        ...aiDefaults,
+        ...userConfig,
+        mode,
+        provider: aiDefaults.provider || 'openai-compatible',
+        stream: aiDefaults.stream === true,
+      };
+    }
+
+    // 顶栏齿轮打开配置面板；表单字段只读写 localStorage，不产生网络请求。
+    function setupAiSettings() {
+      const panel = document.querySelector('[data-ai-settings]');
+      const trigger = document.querySelector('[data-chat-settings-open]');
+      if (!panel || !trigger) return;
+      const fields = {};
+      panel.querySelectorAll('[data-ai-field]').forEach((el) => { fields[el.dataset.aiField] = el; });
+      const status = panel.querySelector('[data-ai-settings-status]');
+      let statusTimer = 0;
+
+      function setStatus(text) {
+        if (!status) return;
+        status.textContent = text;
+        window.clearTimeout(statusTimer);
+        statusTimer = window.setTimeout(() => { status.textContent = ''; }, 2600);
+      }
+
+      function fill(config) {
+        const current = safeUserConfig(config);
+        if (fields.enabled) fields.enabled.checked = current.enabled;
+        if (fields.mode) fields.mode.value = current.mode;
+        if (fields.endpoint) fields.endpoint.value = current.endpoint;
+        if (fields.model) fields.model.value = current.model;
+        if (fields.apiKey) fields.apiKey.value = current.apiKey;
+        if (fields.systemPrompt) fields.systemPrompt.value = current.systemPrompt;
+        if (fields.timeoutMs) fields.timeoutMs.value = String(current.timeoutMs);
+      }
+
+      function syncTrigger() {
+        trigger.dataset.configured = userConfig.enabled ? 'true' : 'false';
+        trigger.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+      }
+
+      function open() {
+        fill(loadUserConfig());
+        panel.hidden = false;
+        syncTrigger();
+        window.requestAnimationFrame(() => fields.endpoint?.focus());
+      }
+
+      function close() {
+        panel.hidden = true;
+        syncTrigger();
+        trigger.focus();
+      }
+
+      trigger.addEventListener('click', () => { if (panel.hidden) open(); else close(); });
+      panel.querySelectorAll('[data-ai-settings-close]').forEach((el) => el.addEventListener('click', close));
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !panel.hidden) {
+          event.stopPropagation();
+          close();
+        }
+      }, true);
+
+      panel.querySelector('[data-ai-settings-save]')?.addEventListener('click', () => {
+        const next = safeUserConfig({
+          enabled: Boolean(fields.enabled?.checked),
+          mode: fields.mode?.value || 'auto',
+          endpoint: fields.endpoint?.value || '',
+          model: fields.model?.value || '',
+          apiKey: fields.apiKey?.value || '',
+          systemPrompt: fields.systemPrompt?.value || '',
+          timeoutMs: fields.timeoutMs?.value || 30000,
+        });
+        const isHttp = /^https:\/\//i.test(next.endpoint) || /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/?#]|$)/i.test(next.endpoint);
+        if ((next.mode === 'direct' || next.mode === 'auto') && !isHttp) {
+          setStatus('直连需要完整 https 地址或本机 http 地址');
+          return;
+        }
+        saveUserConfig(next);
+        userConfig = next;
+        fill(userConfig);
+        syncTrigger();
+        setStatus('已保存到当前浏览器');
+      });
+
+      panel.querySelector('[data-ai-settings-clear]')?.addEventListener('click', () => {
+        clearUserConfig();
+        userConfig = defaultUserConfig();
+        fill(userConfig);
+        syncTrigger();
+        setStatus('已清除浏览器配置');
+      });
+
+      fill(userConfig);
+      syncTrigger();
+    }
+
+    function buttonFeedback(button, text) {
+      const original = button.innerHTML;
+      button.disabled = true;
+      button.classList.add('is-saving');
+      button.innerHTML = `<span class="kb-save-feedback">${text}</span>`;
+      window.setTimeout(() => {
+        button.innerHTML = original;
+        button.classList.remove('is-saving');
+        button.disabled = false;
+      }, 1400);
+    }
+
+    // 复制与下载共用同一篇正常 Markdown 文章：页面原文 + 本次会话新增问答。
+    function currentArticleMarkdown() {
+      return buildCombinedMarkdown({ route: pageMeta, pageContext, conversationLog });
+    }
+
+    function setupMdExport() {
+      const button = document.querySelector('[data-chat-export-md]');
+      if (!button) return;
+      button.addEventListener('click', () => {
+        const markdown = currentArticleMarkdown();
+        const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${exportSlug(pageMeta)}.md`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        buttonFeedback(button, '已导出');
+      });
+    }
+
+    function setupMdCopy() {
+      const button = document.querySelector('[data-chat-copy-md]');
+      if (!button) return;
+      button.addEventListener('click', async () => {
+        const ok = await writeClipboard(currentArticleMarkdown());
+        buttonFeedback(button, ok ? '已复制' : '复制失败');
+      });
+    }
+
+    // 会话临时存储只保留本页对话；用户可手动清空，关闭标签页后浏览器也会清空。
+    function setupSessionClear() {
+      const button = document.querySelector('[data-chat-clear-session]');
+      if (!button) return;
+      button.addEventListener('click', () => {
+        session += 1;
+        window.clearTimeout(debounceTimer);
+        if (activeController) { activeController.abort(); activeController = null; }
+        clearConversationLog();
+        if (turn?.wrap?.parentNode) turn.wrap.remove();
+        if (turn?.userRow?.parentNode) turn.userRow.remove();
+        turn = null;
+        list.querySelectorAll('[data-chat-restored]').forEach((row) => row.remove());
+        input.value = '';
+        closeSuggestions();
+        buttonFeedback(button, '已清空');
+      });
+    }
 
     // 固定输入栏的高度写回令牌：正文底部留白与「滚到最新」都依赖它，
     // 软键盘弹起时 visualViewport 变化会同步重算，避免最后一条气泡被遮住。
@@ -96,23 +434,20 @@ const pageSections = getContentSections(route).filter((section) => section.level
     window.addEventListener('resize', syncDockHeight);
     window.addEventListener('load', syncDockHeight, { once: true });
 
-    // 与导出图一致的 HUD 时间戳：开场气泡构建期留空，运行时补齐；动态回复创建时直接写入。
-    function hudTime() {
-      const now = new Date();
-      const pad = (value) => String(value).padStart(2, '0');
-      return `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    }
-    function stampHudTimes(root = document) {
-      root.querySelectorAll('[data-chat-hud-time]').forEach((el) => {
-        if (!el.textContent.trim()) el.textContent = hudTime();
-      });
-    }
-    stampHudTimes();
+    // 顶栏齿轮：用户自行配置 AI 接口，配置只保存到当前浏览器。
+    setupAiSettings();
 
-    // 所有 AI 助手气泡右下角统一操作条（相机存图 + 复制内容）：开场/正文/列表/动态回复一视同仁。
+    // 刷新后恢复本页会话：只恢复发送过的对话，不恢复输入态联想词。
+    restoreConversation();
+
+    // 所有 AI 助手气泡下方统一操作条（相机存图 + 复制内容）：总结/正文/列表/动态回复一视同仁。
+    let bubbleActionId = 0;
     injectBubbleActions();
+    setupMdExport();
+    setupMdCopy();
+    setupSessionClear();
 
-    // 最新一条 = 整页对话流的最底部（开场气泡或最后一条回复）。
+    // 最新一条 = 整页对话流的最底部（页面总结气泡或最后一条回复）。
     // 打开时默认停在最新；提问后追加也跟随到底。滚动容器是 document（整页），不是内部卡片。
     function scrollToLatest(behavior = 'auto') {
       const bottom = document.documentElement.scrollHeight;
@@ -152,7 +487,7 @@ const pageSections = getContentSections(route).filter((section) => section.level
       window.setTimeout(syncBackLatest, 320);
     }
 
-    // 锚点链接：点击开场气泡里的「本页导览」滚到上方对应章节气泡（标题 id 真源）。
+    // 锚点链接：点击总结气泡里的「本页导览」滚到上方对应章节气泡（标题 id 真源）。
     // 有脚本时平滑滚动并避开固定顶栏；无脚本时仍保留原生 href="#id" 跳转。
     document.addEventListener('click', (event) => {
       const anchor = event.target.closest('[data-chat-anchor]');
@@ -172,10 +507,100 @@ const pageSections = getContentSections(route).filter((section) => section.level
     let active = -1;
     let visible = [];
     let currentTokens = [];
-    let turn = null;        // 当前活跃对话轮 { userRow, thinking, scan, itemsBox, itemEls, results, committed, id }
+    let suggestionEls = [];       // 联想词浮层的可见条目，独立于对话轮
+    let suggestionToken = 0;      // 输入态联想词取消令牌，防止旧结果覆盖新输入
+    let turn = null;              // 当前活跃对话轮 { userRow, thinking, thinkingLabel, scan, itemsBox, committed, id }
     let turnId = 0;
-    let session = 0;        // 异步取消令牌：新一轮或清空时递增，旧回调自行丢弃
+    let session = 0;              // 对话异步取消令牌：新一轮或清空时递增
     let debounceTimer = 0;
+    let activeController = null;  // 正在进行的对话请求，新一轮或清空时 abort
+    // chatHistory 只保留真实 AI 回复，作为后续对话的 history；conversationLog 保存完整可导出对话。
+
+    function normalizeConversationEntry(entry) {
+      if (!entry || typeof entry !== 'object') return null;
+      const role = entry.role === 'user' || entry.role === 'assistant' ? entry.role : '';
+      const text = String(entry.text ?? '').trim();
+      if (!role || !text) return null;
+      const sources = (Array.isArray(entry.sources) ? entry.sources : [])
+        .map((source) => ({
+          title: String(source?.title || '').trim(),
+          url: String(source?.url || '').trim(),
+        }))
+        .filter((source) => source.title || source.url)
+        .slice(0, 5);
+      return {
+        role,
+        text,
+        mode: entry.mode === 'chat' ? 'chat' : 'search',
+        query: String(entry.query ?? '').trim(),
+        fallback: entry.fallback === true,
+        sources,
+        at: String(entry.at ?? '').trim(),
+      };
+    }
+
+    function loadConversationLog() {
+      try {
+        const raw = window.sessionStorage.getItem(CHAT_SESSION_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed.slice(-60).map(normalizeConversationEntry).filter(Boolean);
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveConversationLog() {
+      try {
+        window.sessionStorage.setItem(CHAT_SESSION_KEY, JSON.stringify(conversationLog.slice(-60)));
+      } catch (error) {
+        console.warn('会话临时存储写入失败', error);
+      }
+    }
+
+    function clearConversationLog() {
+      conversationLog = [];
+      chatHistory = [];
+      try { window.sessionStorage.removeItem(CHAT_SESSION_KEY); } catch (error) { /* 忽略存储不可用 */ }
+    }
+
+    function appendConversationEntry(role, data = {}) {
+      const entry = normalizeConversationEntry({ role, ...data, at: new Date().toISOString() });
+      if (!entry) return;
+      conversationLog.push(entry);
+      if (conversationLog.length > 60) conversationLog.splice(0, conversationLog.length - 60);
+      saveConversationLog();
+    }
+
+    function rebuildChatHistory() {
+      chatHistory = [];
+      conversationLog.forEach((entry) => {
+        if (entry.role !== 'assistant' || entry.fallback) return;
+        if (entry.query) chatHistory.push({ role: 'user', text: entry.query });
+        chatHistory.push({ role: 'assistant', text: entry.text });
+      });
+      if (chatHistory.length > 12) chatHistory.splice(0, chatHistory.length - 12);
+    }
+
+    function restoreConversation() {
+      if (!conversationLog.length) return;
+      rebuildChatHistory();
+      conversationLog.forEach((entry) => {
+        if (entry.role === 'user') {
+          const row = createUserRow(entry.text);
+          row.dataset.chatRestored = '';
+          list.append(row);
+          return;
+        }
+        const assistant = createAssistantRow(entry.mode || 'chat');
+        assistant.wrap.dataset.chatRestored = '';
+        assistant.thinking.remove();
+        if (assistant.scan) assistant.scan.remove();
+        renderAnswer(assistant.itemsBox, { text: entry.text, sources: entry.sources, fallback: entry.fallback });
+        list.append(assistant.wrap);
+      });
+      scrollToLatest();
+    }
 
     function loadIndex() {
       if (index) return Promise.resolve(index);
@@ -197,23 +622,17 @@ const pageSections = getContentSections(route).filter((section) => section.level
       return loading;
     }
 
-    function restorePreset() {
-      session += 1;
-      window.clearTimeout(debounceTimer);
-      turn = null;
-      input.value = '';
-      // 开场气泡是静态节点，始终在动态轮之前；清空动态轮即回到开场态。
-      list.replaceChildren();
-      list.removeAttribute('role');
-      input.removeAttribute('aria-activedescendant');
-      input.setAttribute('aria-expanded', 'false');
+    // 联想词浮层只属于输入态：关闭时不触碰对话流、不写会话、不删除已完成对话。
+    function closeSuggestions() {
+      suggestionToken += 1;
+      suggestions.hidden = true;
+      suggestions.replaceChildren();
+      suggestionEls = [];
       active = -1;
       visible = [];
       currentTokens = [];
-    }
-
-    function go(url) {
-      if (url) window.location.assign(url);
+      input.removeAttribute('aria-activedescendant');
+      input.setAttribute('aria-expanded', 'false');
     }
 
     // 在标签/章节/摘要/标题中选命中词最多、权重最高的字段，截取包含关键词的一小段。
@@ -304,14 +723,23 @@ const pageSections = getContentSections(route).filter((section) => section.level
       }
     }
 
-    // 所有 AI 助手气泡右下角统一操作条：相机存图 + 复制文本。
-    // 覆盖构建期正文/列表气泡、静态开场 TOC 气泡与运行时搜索回复，保证样式与入口完全一致。
+    // 所有 AI 助手气泡下方统一操作条：相机存图 + 复制文本。
+    // 操作条插在气泡所在对话行之后，不在气泡内部，正文宽度完全不受影响。
     function injectBubbleActions() {
       const bubbles = document.querySelectorAll('.kb-conversation .kb-chat-bubble-assistant');
       bubbles.forEach((bubble) => {
-        if (bubble.querySelector('.kb-bubble-actions')) return;
+        if (bubble.dataset.chatBubbleId) return;
+        const anchor = bubble.closest('.kb-chat-row-assistant') || bubble;
+        const container = anchor.parentElement;
+        if (!container) return;
+
+        bubbleActionId += 1;
+        const id = `kb-bubble-action-${bubbleActionId}`;
+        bubble.dataset.chatBubbleId = id;
+
         const actions = document.createElement('div');
-        actions.className = 'kb-bubble-actions';
+        actions.className = 'kb-bubble-actions kb-bubble-actions-outside';
+        actions.dataset.chatBubbleActions = id;
 
         const save = document.createElement('button');
         save.type = 'button';
@@ -325,29 +753,42 @@ const pageSections = getContentSections(route).filter((section) => section.level
         copy.type = 'button';
         copy.className = 'kb-chat-copy-image kb-bubble-action';
         copy.setAttribute('data-chat-copy', '');
-        copy.setAttribute('aria-label', '复制此回复内容');
-        copy.title = '复制此回复内容';
+        copy.setAttribute('aria-label', '复制此回复为 Markdown');
+        copy.title = '复制此回复为 Markdown';
         copy.innerHTML = COPY_ICON;
 
         actions.append(save, copy);
         bubble.classList.add('kb-bubble-with-actions');
-        bubble.appendChild(actions);
+        container.insertBefore(actions, anchor.nextSibling);
       });
     }
 
-    // 复制口径：气泡可见纯文本（标题/欢迎语/链接显示文字，链接不带地址），与导出取文一致。
-    function bubblePlainText(bubble) {
-      const segments = collectAssistantContent(bubble);
-      const lines = [];
-      segments.forEach((segment) => {
-        if (segment.text) lines.push(String(segment.text).trim());
-        if (segment.label) lines.push(String(segment.label).trim());
-        if (Array.isArray(segment.lines)) segment.lines.forEach((line) => lines.push(String(line).trim()));
-      });
-      return lines.filter(Boolean).join('\n');
+    function bubbleForAction(button) {
+      const host = button.closest('[data-chat-bubble-actions]');
+      const id = host ? host.dataset.chatBubbleActions : '';
+      return id
+        ? document.querySelector(`[data-chat-bubble-id="${id}"]`)
+        : button.closest('.kb-chat-bubble-assistant');
+    }
+
+    // 复制口径：气泡内容转成正常 Markdown（标题/列表/表格/代码/链接/导览），与页面结构和 MD 契约同源。
+    function bubbleMarkdown(bubble) {
+      return collectAssistantMarkdown(bubble);
     }
 
     async function writeClipboard(text) {
+      // 优先写真正的 Markdown MIME；不支持 ClipboardItem 或站点策略拒绝时回退纯文本。
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              'text/markdown': new Blob([text], { type: 'text/markdown' }),
+              'text/plain': new Blob([text], { type: 'text/plain' }),
+            }),
+          ]);
+          return true;
+        }
+      } catch (error) { /* 降级到 writeText */ }
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           await navigator.clipboard.writeText(text);
@@ -366,7 +807,7 @@ const pageSections = getContentSections(route).filter((section) => section.level
       return copied;
     }
 
-    function score(item, tokens) {
+    function score(item, tokens, requireAll = true) {
       const title = String(item.title || '').toLowerCase();
       const summary = String(item.summary || '').toLowerCase();
       const tags = (Array.isArray(item.tags) ? item.tags : []).map((tag) => String(tag).toLowerCase());
@@ -381,19 +822,38 @@ const pageSections = getContentSections(route).filter((section) => section.level
         if (sectionTitles.some((text) => text.includes(token))) hit += 4;
         if (summary.includes(token)) hit += 2;
         if (sectionTexts.some((text) => text.includes(token))) hit += 1;
-        if (!hit) return 0;
+        if (!hit && requireAll) return 0;
         total += hit;
       }
       if (tokens.length === 1 && title === tokens[0]) total += 10;
       return total;
     }
 
+    // 中文整句无结果时，拆成相邻二字词做宽松匹配，避免「如何办理」这类问法落空。
+    function chineseNgrams(query) {
+      const tokens = [];
+      const parts = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+      for (const part of parts) {
+        const segments = part.match(/[\u4e00-\u9fa5]+|[^\u4e00-\u9fa5]+/g) || [];
+        for (const segment of segments) {
+          if (!segment.trim()) continue;
+          if (/[\u4e00-\u9fa5]/.test(segment)) {
+            if (segment.length <= 2) tokens.push(segment);
+            else for (let i = 0; i < segment.length - 1; i += 1) tokens.push(segment.slice(i, i + 2));
+          } else {
+            tokens.push(segment.trim());
+          }
+        }
+      }
+      return [...new Set(tokens)].filter(Boolean);
+    }
+
     // 纯搜索计算：不碰 DOM，返回带锚点与片段的条目。
     function runSearch(query) {
-      const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-      if (!tokens.length) return { tokens: [], results: [] };
-      const ranked = (index || [])
-        .map((item, order) => ({ item, order, points: score(item, tokens) }))
+      const strictTokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!strictTokens.length) return { tokens: [], results: [] };
+      const rank = (tokens, requireAll) => (index || [])
+        .map((item, order) => ({ item, order, points: score(item, tokens, requireAll) }))
         .filter((entry) => entry.points > 0)
         .sort((a, b) => b.points - a.points || a.order - b.order)
         .slice(0, 8)
@@ -406,16 +866,203 @@ const pageSections = getContentSections(route).filter((section) => section.level
             source: anchor?.title || '',
           };
         });
+      let tokens = strictTokens;
+      let ranked = rank(tokens, true);
+      if (!ranked.length && /[\u4e00-\u9fa5]/.test(query)) {
+        tokens = chineseNgrams(query);
+        ranked = rank(tokens, false);
+      }
       return { tokens, results: ranked };
     }
 
-    // 后期接真实 AI 时只需替换本函数，保持同样契约：
-    // 入参为查询字符串，返回 Promise<Result[]>，每条 Result = { url, title, snippet, source }。
+    // 输入态联想词：只在浮层里列条目，绝不创建用户气泡、助手气泡或会话记录。
+    function renderSuggestions(results, tokens) {
+      suggestions.replaceChildren();
+      suggestionEls = [];
+      active = -1;
+      input.removeAttribute('aria-activedescendant');
+      visible = results;
+      currentTokens = tokens;
+      if (!results.length) {
+        const empty = document.createElement('div');
+        empty.className = 'kb-chat-suggestion-empty';
+        empty.textContent = '没有匹配的条目 · 按回车直接提问';
+        suggestions.appendChild(empty);
+        suggestions.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        return;
+      }
+      results.forEach((item, position) => {
+        const link = document.createElement('a');
+        link.className = 'kb-chat-suggestion kb-chat-reply-item';
+        link.href = item.url;
+        link.id = `kb-chat-suggestion-${position}`;
+        link.setAttribute('role', 'option');
+        link.setAttribute('aria-selected', 'false');
+        link.setAttribute('data-chat-suggestion', '');
+        link.title = [item.title, item.source].filter(Boolean).join(' · ');
+        appendResultLine(link, item, tokens);
+        link.addEventListener('click', (event) => {
+          event.stopPropagation();
+          closeSuggestions();
+        });
+        suggestions.appendChild(link);
+        suggestionEls.push(link);
+      });
+      suggestions.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    async function updateSuggestions(query) {
+      const normalized = String(query || '').trim();
+      if (!normalized) { closeSuggestions(); return; }
+      const token = ++suggestionToken;
+      await loadIndex();
+      if (token !== suggestionToken) return;
+      const matched = runSearch(normalized);
+      renderSuggestions(matched.results, matched.tokens);
+    }
+
+    // 本地检索：供联想词浮层与未配置 AI 时的回退使用，不再产生对话轮。
     const forceFail = new URLSearchParams(window.location.search).get('kbfail') === '1';
-    async function requestAssistantReply(query) {
-      if (forceFail) throw new Error('模拟助手回复失败');
+    async function requestSearchResults(query) {
+      if (forceFail) throw new Error('模拟检索失败');
       await loadIndex();
       return runSearch(query).results;
+    }
+    // 兼容旧注释口径：该函数永远只返回站内检索结果，不再承担 AI 回复。
+    const requestAssistantReply = requestSearchResults;
+
+    // 把桥接/代理返回的多种形态统一成 { text, sources, fallback }。
+    function normalizeAiReply(data) {
+      if (typeof data === 'string') return { text: data.trim(), sources: [], fallback: false };
+      if (!data || typeof data !== 'object') throw new Error('AI 回复格式无效');
+      const text = [
+        data.text, data.reply, data.answer, data.content,
+        data.choices?.[0]?.message?.content, data.choices?.[0]?.text,
+      ].map((value) => (typeof value === 'string' ? value.trim() : '')).find(Boolean) || '';
+      if (!text) throw new Error('AI 回复为空');
+      const sources = (Array.isArray(data.sources) ? data.sources : []).map((entry) => {
+        if (typeof entry === 'string') return { title: entry, url: '', snippet: '' };
+        return {
+          title: String(entry?.title || entry?.name || '').trim(),
+          url: String(entry?.url || entry?.href || '').trim(),
+          snippet: String(entry?.snippet || entry?.text || '').trim(),
+        };
+      }).filter((entry) => entry.title || entry.url).slice(0, 5);
+      return { text, sources, fallback: data.fallback === true };
+    }
+
+    // 未配置 AI 时的回退：明确标注不是 AI 生成，避免把检索结果伪装成对话。
+    function buildLocalFallback(query, results) {
+      if (!results.length) {
+        return `未配置 AI 对话接口，站内也没有找到与「${query}」相关的内容。可换个关键词，或接入 AI 接口后再发送。`;
+      }
+      const lines = results.slice(0, 3).map((item, position) => {
+        const title = String(item.title || '').trim();
+        const snippet = String(item.snippet || '').trim();
+        return `${position + 1}. ${title}${snippet && snippet !== title ? ` — ${snippet}` : ''}`;
+      });
+      return `未配置 AI 对话接口，以下为站内检索结果（非 AI 生成）：\n${lines.join('\n')}`;
+    }
+
+    // 正式对话：按用户浏览器配置分流。auto 优先桥接、其次直连；direct 用用户填写的密钥
+    // 直接请求 OpenAI 兼容接口；proxy 走同源代理；否则本地回退。同一篇正常 Markdown 文章始终作为上下文随请求发送。
+    async function requestChatReply(query, options = {}) {
+      if (forceFail) throw new Error('模拟助手回复失败');
+      const controller = options.controller;
+      await loadIndex();
+      const results = runSearch(query).results;
+      const context = results.slice(0, 3).map((item) => ({
+        title: item.title, url: item.url, snippet: item.snippet, source: item.source,
+      }));
+      const config = effectiveAiConfig();
+      const mode = AI_MODES.has(config.mode) ? config.mode : 'auto';
+      const payload = {
+        query,
+        history: Array.isArray(options.history) ? options.history.slice(-8) : [],
+        context,
+        pageContext,
+        config: {
+          provider: config.provider,
+          model: config.model,
+          systemPrompt: config.systemPrompt,
+          stream: config.stream,
+        },
+      };
+
+      const bridge = window.__KB_AI__;
+      const hasBridge = (mode === 'auto' || mode === 'bridge')
+        ? Boolean(bridge && typeof bridge.chat === 'function')
+        : false;
+      const hasDirect = (mode === 'auto' || mode === 'direct')
+        && config.enabled === true && Boolean(config.apiKey) && Boolean(config.endpoint);
+      const canProxy = (mode === 'auto' || mode === 'proxy')
+        && config.enabled === true && !hasBridge && !hasDirect;
+
+      if (hasBridge || hasDirect || canProxy) {
+        let timer = 0;
+        try {
+          if (controller) timer = window.setTimeout(() => controller.abort(), config.timeoutMs);
+          if (hasBridge) {
+            return normalizeAiReply(await bridge.chat({ ...payload, signal: controller?.signal }));
+          }
+          if (hasDirect) {
+            const messages = [];
+            const system = String(config.systemPrompt || '').trim()
+              || '你是站内导航助手。请基于给定参考目录简洁、准确地回答用户问题；不确定时如实说明。';
+            messages.push({ role: 'system', content: system });
+            payload.history.forEach((turn) => {
+              messages.push({ role: turn.role === 'assistant' ? 'assistant' : 'user', content: String(turn.text || '') });
+            });
+            // 直接把正常文章作为上下文，再追加一条 H1 用户问题；不再包裹元数据说明或页面上下文标记。
+            const article = String(pageContext || '').trim();
+            const nextTurn = `# ${String(query).replace(/\s+/g, ' ').trim()}`;
+            messages.push({ role: 'user', content: [article, nextTurn].filter(Boolean).join('\n\n') });
+            let response;
+            try {
+              response = await fetch(config.endpoint, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${config.apiKey}`,
+                },
+                body: JSON.stringify({
+                  model: config.model || 'gpt-4o-mini',
+                  messages,
+                  stream: false,
+                  temperature: 0.4,
+                }),
+                signal: controller?.signal,
+                cache: 'no-store',
+              });
+            } catch (error) {
+              if (controller?.signal.aborted) throw error;
+              throw new Error('浏览器直连失败：请检查接口地址与跨域设置，或改用桥接模式');
+            }
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json().catch(() => response.text());
+            return normalizeAiReply(data);
+          }
+          const response = await fetch(aiDefaults.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller?.signal,
+            cache: 'no-store',
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json().catch(() => response.text());
+          return normalizeAiReply(data);
+        } finally {
+          if (timer) window.clearTimeout(timer);
+        }
+      }
+
+      if ((mode === 'auto' || mode === 'direct') && config.enabled === true && (!config.apiKey || !config.endpoint)) {
+        return { text: '已启用 AI 对话，但尚未填写 API Key 或接口地址。请点击顶栏齿轮图标完成配置后重试。', sources: [], fallback: true };
+      }
+      return { text: buildLocalFallback(query, results), sources: [], fallback: true };
     }
 
     // ---- 对话流 DOM 构建（追加到整页末尾）----
@@ -429,9 +1076,10 @@ const pageSections = getContentSections(route).filter((section) => section.level
       return wrap;
     }
 
-    function createAssistantRow() {
+    function createAssistantRow(mode = 'chat') {
       const wrap = document.createElement('div');
       wrap.className = 'kb-chat-row kb-chat-row-assistant kb-dialogue-row';
+      wrap.dataset.chatMode = mode;
       const bubble = document.createElement('div');
       bubble.className = 'kb-chat-bubble kb-chat-bubble-assistant kb-dialogue-bubble';
       const thinking = document.createElement('div');
@@ -444,9 +1092,9 @@ const pageSections = getContentSections(route).filter((section) => section.level
         dot.setAttribute('aria-hidden', 'true');
         thinking.appendChild(dot);
       }
-      const label = document.createElement('span');
-      label.textContent = '正在检索站内目录…';
-      thinking.appendChild(label);
+      const thinkingLabel = document.createElement('span');
+      thinkingLabel.textContent = mode === 'chat' ? '正在生成回复…' : '正在检索站内目录…';
+      thinking.appendChild(thinkingLabel);
       const scan = document.createElement('div');
       scan.className = 'kb-chat-scan';
       scan.setAttribute('aria-hidden', 'true');
@@ -455,7 +1103,130 @@ const pageSections = getContentSections(route).filter((section) => section.level
       itemsBox.setAttribute('role', 'group');
       bubble.append(thinking, scan, itemsBox);
       wrap.appendChild(bubble);
-      return { wrap, thinking, scan, itemsBox };
+      return { wrap, thinking, thinkingLabel, scan, itemsBox };
+    }
+
+    // AI 回复里的行内 Markdown/裸链接：把 [文字](url) 与裸写的 https?:// / www. URL
+    // 都转成真正可点击的链接，并支持 **加粗**。只放行安全协议（http/https、站内绝对路径、
+    // 锚点），拒绝 javascript:/data: 等危险写法；外链新标签打开并带 noopener，
+    // 点击 stopPropagation 避免触发「点击外部关闭浮层 / 恢复总结」。
+    function safeLinkHref(raw) {
+      const href = String(raw || '').trim();
+      if (!href) return '';
+      if (/^https?:\/\//i.test(href)) return href;
+      if (/^\/(?!\/)/.test(href)) return href;
+      if (/^#/.test(href)) return href;
+      return '';
+    }
+
+    // 裸 URL 常带着句尾标点（中英文句号、逗号、括号等），从末尾剥掉后仍原样显示。
+    function trimTrailingPunctuation(raw) {
+      return String(raw || '').replace(/[.,;:!?，。！？；：、）)\]】》「」"'`]+$/g, '');
+    }
+
+    function createAnswerLink(href, label) {
+      const link = document.createElement('a');
+      link.className = 'kb-chat-answer-link';
+      link.href = href;
+      link.textContent = label;
+      link.setAttribute('rel', 'noopener noreferrer');
+      if (/^https?:\/\//i.test(href)) link.setAttribute('target', '_blank');
+      link.addEventListener('click', (event) => event.stopPropagation());
+      return link;
+    }
+
+    function appendInlineContent(parent, text) {
+      const source = String(text ?? '');
+      // 分支顺序：加粗 → Markdown 链接 → 裸 URL。Markdown 链接先整体消费，其中的 url 不会被重复匹配。
+      const pattern = /(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\([^)\s]+\))|((?:https?:\/\/|www\.)[^\s<>()（）【】「」，。！？；：、]+)/gi;
+      let last = 0;
+      let match;
+      while ((match = pattern.exec(source)) !== null) {
+        if (match.index > last) parent.appendChild(document.createTextNode(source.slice(last, match.index)));
+        if (match[1]) {
+          const strong = document.createElement('strong');
+          strong.textContent = match[1].slice(2, -2);
+          parent.appendChild(strong);
+        } else if (match[2]) {
+          const linkMatch = match[2].match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+          const href = linkMatch ? safeLinkHref(linkMatch[2]) : '';
+          if (href) {
+            parent.appendChild(createAnswerLink(href, linkMatch[1]));
+          } else {
+            // 不安全或无法解析的链接保持原样文本，绝不创建可点击节点。
+            parent.appendChild(document.createTextNode(match[2]));
+          }
+        } else if (match[3]) {
+          const cleaned = trimTrailingPunctuation(match[3]);
+          const trailing = match[3].slice(cleaned.length);
+          const rawHref = cleaned || match[3];
+          const href = safeLinkHref(/^www\./i.test(rawHref) ? `https://${rawHref}` : rawHref);
+          if (href) {
+            parent.appendChild(createAnswerLink(href, cleaned));
+            if (trailing) parent.appendChild(document.createTextNode(trailing));
+          } else {
+            parent.appendChild(document.createTextNode(match[3]));
+          }
+        }
+        last = match.index + match[0].length;
+      }
+      if (last < source.length) parent.appendChild(document.createTextNode(source.slice(last)));
+    }
+
+    // AI 文本回复用普通阅读块渲染，不生成可点击的站内结果行；来源单独列出。
+    function renderAnswer(itemsBox, reply, positions = 0) {
+      itemsBox.replaceChildren();
+      const answer = document.createElement('div');
+      answer.className = 'kb-chat-answer';
+      const lines = String(reply.text || '').split(/\n+/).map((line) => line.trim()).filter(Boolean);
+      let list = null;
+      lines.forEach((line) => {
+        const listMatch = line.match(/^(\d+[.、)]|[-*·])\s*(.+)$/);
+        if (listMatch) {
+          if (!list) {
+            list = document.createElement('ul');
+            list.className = 'kb-chat-answer-list';
+            answer.appendChild(list);
+          }
+          const item = document.createElement('li');
+          item.className = 'kb-chat-answer-text';
+          appendInlineContent(item, listMatch[2]);
+          list.appendChild(item);
+          return;
+        }
+        list = null;
+        const paragraph = document.createElement('p');
+        paragraph.className = 'kb-chat-answer-text';
+        appendInlineContent(paragraph, line);
+        answer.appendChild(paragraph);
+      });
+      itemsBox.appendChild(answer);
+
+      if (reply.sources?.length) {
+        const sources = document.createElement('div');
+        sources.className = 'kb-chat-answer-sources';
+        const label = document.createElement('span');
+        label.className = 'kb-chat-welcome-label';
+        label.textContent = '参考来源';
+        sources.appendChild(label);
+        reply.sources.forEach((source) => {
+          if (source.url) {
+            const link = document.createElement('a');
+            link.className = 'kb-chat-welcome-link';
+            link.href = source.url;
+            link.textContent = source.title || source.url;
+            link.addEventListener('click', (event) => event.stopPropagation());
+            sources.appendChild(link);
+          } else {
+            const text = document.createElement('span');
+            text.className = 'kb-chat-answer-text';
+            text.textContent = source.title;
+            sources.appendChild(text);
+          }
+        });
+        itemsBox.appendChild(sources);
+      }
+      if (positions > 0) answer.classList.add('kb-chat-answer-stagger');
     }
 
     function createResultLink(item, tokens, id) {
@@ -471,17 +1242,16 @@ const pageSections = getContentSections(route).filter((section) => section.level
     }
 
     function updateSelection() {
-      const itemsEls = turn?.itemEls || [];
-      itemsEls.forEach((el, position) => {
+      suggestionEls.forEach((el, position) => {
         const selected = position === active;
         el.classList.toggle('is-active', selected);
         el.setAttribute('aria-selected', selected ? 'true' : 'false');
       });
-      if (active >= 0 && itemsEls[active]) input.setAttribute('aria-activedescendant', itemsEls[active].id);
+      if (active >= 0 && suggestionEls[active]) input.setAttribute('aria-activedescendant', suggestionEls[active].id);
       else input.removeAttribute('aria-activedescendant');
     }
 
-    function renderFailure(target, mySession, query, commit) {
+    function renderFailure(target, mySession, query, mode) {
       if (mySession !== session) return;
       target.thinking.style.display = 'none';
       if (target.scan) target.scan.style.display = 'none';
@@ -495,106 +1265,105 @@ const pageSections = getContentSections(route).filter((section) => section.level
       icon.textContent = '!';
       const text = document.createElement('span');
       text.className = 'kb-chat-failure-text';
-      text.textContent = '回复失败，请重试';
+      text.textContent = mode === 'chat' ? '对话失败，请重试' : '检索失败，请重试';
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'kb-chat-retry';
       retry.textContent = '重试';
       retry.addEventListener('click', (event) => {
         event.stopPropagation();
-        submitTurn(query, commit);
+        if (target.wrap?.parentNode) target.wrap.remove();
+        if (target.userRow?.parentNode) target.userRow.remove();
+        if (turn === target) turn = null;
+        submitTurn(query);
       });
       row.append(icon, text, retry);
       target.itemsBox.appendChild(row);
       scrollToLatest();
     }
 
-    function submitTurn(query, commit) {
-      if (!query) { restorePreset(); return; }
+    // 发送态：只创建正式对话轮并调用 AI；输入态联想词不进入这里。
+    // 发送即清空输入框并关闭浮层；重试会移除失败轮后重新发起，不再复用未提交轮。
+    function submitTurn(query) {
+      const cleanQuery = String(query || '').trim();
+      if (!cleanQuery) { closeSuggestions(); return; }
+      input.value = '';
+      closeSuggestions();
+      window.clearTimeout(debounceTimer);
+      if (activeController) { activeController.abort(); activeController = null; }
+      if (turn && !turn.committed) {
+        if (turn.wrap?.parentNode) turn.wrap.remove();
+        if (turn.userRow?.parentNode) turn.userRow.remove();
+        turn = null;
+      }
       session += 1;
       const mySession = session;
+      const controller = new AbortController();
+      activeController = controller;
+      const finish = () => { if (activeController === controller) activeController = null; };
 
-      if (!turn || turn.committed) {
-        const userRow = createUserRow(query);
-        const assistant = createAssistantRow();
-        turnId += 1;
-        list.append(userRow, assistant.wrap);
-        injectBubbleActions();
-        turn = {
-          id: turnId,
-          userRow,
-          thinking: assistant.thinking,
-          scan: assistant.scan,
-          itemsBox: assistant.itemsBox,
-          itemEls: [],
-          results: [],
-          committed: false,
-          lastQuery: query,
-        };
-      } else {
-        turn.userRow.firstElementChild.textContent = query;
-        turn.lastQuery = query;
-      }
-      turn.committed = !!commit;
-      turn.itemEls = [];
-      turn.results = [];
-      turn.itemsBox.replaceChildren();
-      turn.thinking.style.display = '';
-      if (turn.scan) turn.scan.style.display = '';
-      list.setAttribute('role', 'listbox');
-      input.setAttribute('aria-expanded', 'true');
-      active = -1;
-      input.removeAttribute('aria-activedescendant');
+      const userRow = createUserRow(cleanQuery);
+      const assistant = createAssistantRow('chat');
+      turnId += 1;
+      list.append(userRow, assistant.wrap);
+      injectBubbleActions();
+      const myTurn = {
+        id: turnId,
+        wrap: assistant.wrap,
+        userRow,
+        thinking: assistant.thinking,
+        thinkingLabel: assistant.thinkingLabel,
+        scan: assistant.scan,
+        itemsBox: assistant.itemsBox,
+        committed: false,
+      };
+      turn = myTurn;
+      assistant.thinkingLabel.textContent = '正在生成回复…';
+      assistant.wrap.dataset.chatMode = 'chat';
       scrollToLatest();
 
-      const myTurn = turn;
-      requestAssistantReply(query).then((results) => {
-        if (mySession !== session) return;
-        currentTokens = runSearch(query).tokens;
-        visible = results;
-        myTurn.results = results;
+      requestChatReply(cleanQuery, { history: chatHistory, controller }).then((payload) => {
+        if (mySession !== session || controller.signal.aborted) { finish(); return; }
+        const reply = normalizeAiReply(payload);
         window.setTimeout(() => {
-          if (mySession !== session) return;
+          if (mySession !== session) { finish(); return; }
           myTurn.thinking.style.display = 'none';
           if (myTurn.scan) myTurn.scan.style.display = 'none';
-          if (!results.length) {
-            const empty = document.createElement('div');
-            empty.className = 'kb-chat-reply-empty';
-            empty.textContent = '没有找到相关页面，换个关键词试试。';
-            myTurn.itemsBox.appendChild(empty);
-            scrollToLatest();
-            return;
-          }
-          let position = 0;
-          const reveal = () => {
-            if (mySession !== session) return;
-            if (position >= results.length) { updateSelection(); scrollToLatest(); return; }
-            const link = createResultLink(results[position], currentTokens, `kb-chat-result-${myTurn.id}-${position}`);
-            myTurn.itemEls.push(link);
-            myTurn.itemsBox.appendChild(link);
-            scrollToLatest();
-            position += 1;
-            window.setTimeout(reveal, 90);
-          };
-          reveal();
+          renderAnswer(myTurn.itemsBox, reply);
+          appendConversationEntry('user', { text: cleanQuery, mode: 'chat', query: cleanQuery });
+          appendConversationEntry('assistant', {
+            text: reply.text,
+            mode: 'chat',
+            query: cleanQuery,
+            fallback: reply.fallback === true,
+            sources: reply.sources,
+          });
+          rebuildChatHistory();
+          myTurn.committed = true;
+          if (turn === myTurn) turn = null;
+          scrollToLatest();
+          finish();
         }, 280);
-      }).catch(() => {
-        renderFailure(myTurn, mySession, query, !!commit);
+      }).catch((error) => {
+        if (error?.name === 'AbortError' || controller.signal.aborted) { finish(); return; }
+        renderFailure(myTurn, mySession, cleanQuery, 'chat');
+        finish();
       });
     }
 
     function move(delta) {
-      if (!turn || !turn.itemEls.length || !list.hasAttribute('role')) return;
-      active = (active + delta + turn.itemEls.length) % turn.itemEls.length;
+      if (suggestions.hidden || !suggestionEls.length) return;
+      active = (active + delta + suggestionEls.length) % suggestionEls.length;
       updateSelection();
-      turn.itemEls[active]?.scrollIntoView({ block: 'nearest' });
+      suggestionEls[active]?.scrollIntoView({ block: 'nearest' });
     }
 
+    // 只输入不发送：260ms 防抖后只刷新联想词浮层，不创建对话轮、不写会话。
     input.addEventListener('input', () => {
       const query = input.value.trim();
-      if (!query) { restorePreset(); return; }
       window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => submitTurn(query, false), 260);
+      if (!query) { closeSuggestions(); return; }
+      debounceTimer = window.setTimeout(() => updateSuggestions(query), 260);
     });
 
     input.addEventListener('keydown', (event) => {
@@ -605,9 +1374,21 @@ const pageSections = getContentSections(route).filter((section) => section.level
         window.clearTimeout(debounceTimer);
         const query = input.value.trim();
         if (!query) return;
-        if (turn && turn.committed && turn.lastQuery === query && visible.length) { go(visible[Math.max(active, 0)].url); return; }
-        submitTurn(query, true);
-      } else if (event.key === 'Escape') { restorePreset(); input.blur(); }
+        // 无论是否高亮联想词，回车都直接发起 AI 对话；跳转只通过点击条目完成。
+        submitTurn(query);
+      } else if (event.key === 'Escape') {
+        // search 输入框在 Chromium 中按 Escape 会清空值，这里先阻止默认行为再关闭浮层。
+        event.preventDefault();
+        const keepValue = input.value;
+        closeSuggestions();
+        input.blur();
+        input.value = keepValue;
+      }
+    });
+
+    // 点击输入区外部只关闭联想词浮层，不改动对话流与输入内容。
+    document.addEventListener('pointerdown', (event) => {
+      if (!searchWrap.contains(event.target)) closeSuggestions();
     });
 
     // 软键盘适配：visualViewport 收缩时把底部输入栏抬到可视区，键盘收起后还原。
@@ -628,26 +1409,25 @@ const pageSections = getContentSections(route).filter((section) => section.level
         window.clearTimeout(debounceTimer);
         const query = input.value.trim();
         if (!query) return;
-        if (turn && turn.committed && turn.lastQuery === query && visible.length) { go(visible[Math.max(active, 0)].url); return; }
-        submitTurn(query, true);
+        submitTurn(query);
       });
     }
 
-    // 顶部 HUD 相机 = 只把当前窗口可见的对话拼成一张长图（随滚动范围变化）；每条 AI 气泡相机 = 只存该气泡内容。
-    // 每条 AI 气泡复制 = 复制气泡可见纯文本。事件委托覆盖静态开场、正文/列表、动态回复与 BaseLayout 固定顶栏。
+    // 顶部 HUD 相机 = 直接保存当前可见页面；每条 AI 气泡相机 = 滚到对应气泡后保存同一套页面外框与可见内容。
+    // 每条 AI 气泡复制 = 复制气泡内容的正常 Markdown；顶栏复制 MD = 复制与下载完全一致的正常 Markdown 文章。事件委托覆盖静态页面总结、正文/列表、动态回复与 BaseLayout 固定顶栏。
     document.addEventListener('click', async (event) => {
       const copyButton = event.target.closest('[data-chat-copy]');
       if (copyButton) {
         event.stopPropagation();
         if (copyButton.disabled) return;
-        const bubble = copyButton.closest('.kb-chat-bubble-assistant');
+        const bubble = bubbleForAction(copyButton);
         if (!bubble) return;
         const originalHtml = copyButton.innerHTML;
         copyButton.disabled = true;
         copyButton.classList.add('is-saving');
         copyButton.innerHTML = '<span class="kb-save-feedback">复制中…</span>';
         try {
-          const ok = await writeClipboard(bubblePlainText(bubble));
+          const ok = await writeClipboard(bubbleMarkdown(bubble));
           copyButton.innerHTML = `<span class="kb-save-feedback">${ok ? '已复制' : '复制失败'}</span>`;
         } catch (error) {
           console.error('复制失败', error);
@@ -669,7 +1449,7 @@ const pageSections = getContentSections(route).filter((section) => section.level
       const isHeader = button.hasAttribute('data-chat-save-image-header');
       let bubble = null;
       if (!isHeader) {
-        bubble = button.closest('.kb-chat-bubble-assistant')
+        bubble = bubbleForAction(button)
           || document.querySelector('.kb-dialogue-welcome .kb-chat-bubble-assistant');
         if (!bubble) return;
       }
@@ -680,10 +1460,9 @@ const pageSections = getContentSections(route).filter((section) => section.level
       button.innerHTML = '<span class="kb-save-feedback">生成中…</span>';
       try {
         if (isHeader) {
-          const allBubbles = document.querySelectorAll('.kb-conversation .kb-chat-bubble');
-          await downloadConversationImage(allBubbles, { siteName, visibleOnly: true, anchor: document.querySelector('.kb-dialogue-welcome .kb-chat-bubble-assistant') });
+          await downloadPageImage();
         } else {
-          await downloadAssistantBubbleImage(bubble, { siteName });
+          await downloadAssistantBubbleImage(bubble);
         }
         button.innerHTML = '<span class="kb-save-feedback">已保存</span>';
       } catch (error) {

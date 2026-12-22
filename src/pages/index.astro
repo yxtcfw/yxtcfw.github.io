@@ -16,6 +16,6 @@ if (!homeKey) throw new Error(`缺少站点首页 MD：${route.contentRel}.md`);
 const { Content } = contentModules[homeKey];
 ---
 
-<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary} chat>
+<BaseLayout title={`${route.title} · ${site.name}`} description={route.summary} date={route.date} author={route.author} chat>
   <ContentRoute route={route} Content={Content} />
 </BaseLayout>
