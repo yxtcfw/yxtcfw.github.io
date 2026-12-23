@@ -1,4 +1,5 @@
-// 文章正文构建期分组：只有 H1 作为右侧用户气泡；H2/H3 保留在左侧 AI 气泡正文内。
+// 文章正文构建期分组：只有 H1 作为右侧用户气泡；H2/H3 作为所属 H1 助手气泡内的语义标题，
+// 不单独渲染气泡；表格等正文原样保留为表格。
 // 不生成目录；对话卡由 ContentRoute 固定为页面首卡，与此处网格无关。
 // 纯 hast 变换，零客户端脚本、零网络、零真源写入。
 import path from 'node:path';
@@ -348,11 +349,12 @@ export function buildUserTitleBubble({ text = '', id = '' } = {}) {
   return wrapThreadRow(bubble, 'user');
 }
 
-// H1 引导正文：作为紧随标题之后的助手气泡，保留段落/按钮/背景等原有节点。
+// H1 正文助手气泡：紧随 H1 用户气泡，承载该节全部正文（含 H2/H3 语义标题、表格、列表、代码块），
+// 保留段落/按钮/背景等原有节点；H2/H3 不单独渲染气泡。
 function buildIntroAssistantBubble(nodes = []) {
   if (!nodes.length) return [];
   const bubble = asBubble(
-    element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card'] }, transformNodes(nodes)),
+    element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card', 'kb-thread-body-bubble'] }, transformNodes(nodes)),
     'assistant',
   );
   return [wrapThreadRow(bubble, 'assistant')];
@@ -415,6 +417,20 @@ export function buildHeroCard({ heading, introNodes = [], context = {} } = {}) {
   ])];
 }
 
+// 递归为正文中的 H2/H3 分配锚点 id，保持与 getContentSections() 的文档顺序和 seen 序列一致。
+// 这些标题不单独生成气泡，只作为所属 H1 助手气泡内的语义标题存在。
+function assignBodyHeadingIds(nodes = [], seen) {
+  for (const node of nodes ?? []) {
+    if (!node || typeof node !== 'object') continue;
+    if (isElement(node, 'h2') || isElement(node, 'h3')) {
+      const parsed = parseCardTitleNode(node);
+      const title = titleLabel(parsed, node);
+      node.properties = { ...(node.properties ?? {}), id: uniqueSlug(title, seen) };
+    }
+    if (Array.isArray(node.children)) assignBodyHeadingIds(node.children, seen);
+  }
+}
+
 export default function rehypeArticleSections() {
   return (tree, file) => {
     if (!tree || tree.type !== 'root' || !Array.isArray(tree.children)) return;
@@ -422,26 +438,28 @@ export default function rehypeArticleSections() {
     const children = transformCardMarkup([...tree.children]);
     const context = sourceFileContext(file);
 
-    // H1/H2/H3 与列表插槽统一作为平级卡片事件，保持文档顺序。
+    // 对话轮边界只有 H1 与列表插槽：H1 开一个用户气泡，其后到下一个 H1/slot 之间的
+    // 全部正文（含 H2/H3 标题、段落、表格、列表、代码块）合并进同一个助手气泡，
+    // H2/H3 不再单独渲染气泡，只作为气泡内的语义标题。
     const events = [];
     children.forEach((node, index) => {
-      if (isElement(node, 'h1') || isElement(node, 'h2') || isElement(node, 'h3')) {
-        events.push({ type: node.tagName, index, node });
+      if (isElement(node, 'h1')) {
+        events.push({ type: 'h1', index, node });
       } else if (isListSlot(node)) {
         events.push({ type: 'slot', index, node });
       }
     });
 
     const seen = new Set();
-    // 每项记录 kind：'row' 已是完整对话行（H1 标题气泡/引导气泡），其余为待包装的卡片节点。
     const gridCards = [];
     const introNodes = [];
 
     if (events.length === 0) {
-      // 无标题事件只把正文包成助手气泡；frontmatter title 只留在元数据，不进对话内容。
+      // 无 H1/插槽事件只把正文包成助手气泡；frontmatter title 只留在元数据，不进对话内容。
+      assignBodyHeadingIds(children, seen);
       if (children.length) {
         const prose = asBubble(
-          element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card'] }, transformNodes(children)),
+          element('section', { className: ['kb-thread-intro', 'article-section-card', 'kb-section-card', 'kb-thread-body-bubble'] }, transformNodes(children)),
           'assistant',
         );
         gridCards.push({ node: wrapThreadRow(prose, 'assistant'), kind: 'row' });
@@ -496,72 +514,16 @@ export default function rehypeArticleSections() {
       const id = uniqueSlug(title, seen);
       heading.properties = { ...(heading.properties ?? {}), id };
 
-      if (event.type === 'h1') {
-        // H1 正文标题即"提问"并承载锚点，导览文案与 target id 都取同一个 H1。
-        // frontmatter title 只作为页面元数据，不补进正文或对话流。
-        gridCards.push({ node: buildUserTitleBubble({ text: title, id }), kind: 'row' });
-        buildIntroAssistantBubble(bodyNodes).forEach((node) => gridCards.push({ node, kind: 'row' }));
-        continue;
-      }
-
-      if (event.type === 'h2') {
-        // H2 标题作为 AI 正文气泡内的语义标题，锚点 id 随标题保留。
-        gridCards.push({
-          node: markBodyBubble(buildArticleSectionCard({
-            children: [heading, ...bodyNodes],
-            index: seen.size,
-            label: title,
-            title,
-            variant: articleSectionVariant(bodyNodes),
-            heading,
-          })),
-          kind: 'assistant',
-        });
-        continue;
-      }
-
-      // H3 小卡：标题进入 AI 正文气泡，正文保留背景/图片/链接/prose 四类助手卡变体。
-      const extracted = extractCardBackground(bodyNodes, parsed, heading);
-      const nodes = extracted.nodes;
-      const effectiveParsed = extracted.parsed;
-      const summaryText = nodes.map(nodeText).join('').trim();
-
-      let subcard;
-      if (shouldUseTitleBackground(effectiveParsed, nodes, heading)) {
-        subcard = buildTitleBackgroundArticleCard({
-          parsed: effectiveParsed,
-          heading,
-          nodes: bodyNodes,
-          id,
-          showHeading: true,
-        });
-      } else if (isMediaTitle(effectiveParsed)) {
-        subcard = buildImageArticleCard({
-          href: effectiveParsed.href,
-          src: effectiveParsed.src,
-          alt: effectiveParsed.alt || title,
-          id,
-          summaryNodes: cardMarkupNodes(summaryText),
-          headingText: title,
-        });
-      } else {
-        subcard = buildArticleSubcard({
-          children: [heading, ...nodes],
-          index: seen.size,
-          title,
-          variant: articleSectionVariant(nodes),
-          heading,
-        });
-      }
-      asCardList(subcard).forEach((node) => gridCards.push({ node: markBodyBubble(node), kind: 'assistant' }));
+      // H1：用户标题气泡承载锚点；其后正文（含 H2/H3 与表格）合并为单个助手气泡。
+      // frontmatter title 只作为页面元数据，不补进正文或对话流。
+      assignBodyHeadingIds(bodyNodes, seen);
+      gridCards.push({ node: buildUserTitleBubble({ text: title, id }), kind: 'row' });
+      buildIntroAssistantBubble(bodyNodes).forEach((node) => gridCards.push({ node, kind: 'row' }));
     }
 
     if (cursor < children.length) introNodes.push(...children.slice(cursor));
 
-    // 包装成对话流：标题用户气泡在右、章节助手气泡在左，按文档顺序纵向排列。
-    const threadRows = gridCards.map(({ node, kind }) => (
-      kind === 'row' ? node : wrapThreadRow(asBubble(node, kind), kind)
-    ));
+    const threadRows = gridCards.map(({ node }) => node);
     const grid = threadRows.length
       ? [element('div', { className: ['article-card-grid', 'kb-thread'] }, threadRows)]
       : [];

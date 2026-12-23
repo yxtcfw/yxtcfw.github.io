@@ -2005,6 +2005,44 @@ body.kb-chat-page .kb-thread-bubble-assistant li {
   line-height: 1.75;
 }
 body.kb-chat-page .kb-thread-bubble-assistant > :last-child { margin-bottom: 0; }
+/* H2/H3 作为助手气泡内的语义内容标题（不单独渲染气泡），按层级给出字号与上间距。 */
+body.kb-chat-page .kb-thread-bubble-assistant h2 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+body.kb-chat-page .kb-thread-bubble-assistant h2:first-child { margin-top: 0; }
+body.kb-chat-page .kb-thread-bubble-assistant h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* 气泡内表格按真正的表格渲染：表头背景、行分隔、横向滚动，不压成纯文本或卡片。 */
+body.kb-chat-page .kb-thread-bubble-assistant table {
+  display: block;
+  width: 100%;
+  margin: 14px 0 18px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+body.kb-chat-page .kb-thread-bubble-assistant th,
+body.kb-chat-page .kb-thread-bubble-assistant td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  white-space: nowrap;
+}
+body.kb-chat-page .kb-thread-bubble-assistant thead th {
+  background: var(--color-badge);
+  color: var(--color-ink);
+  font-weight: 600;
+}
 /* 插入条目简介完整显示，不再沿用卡片摘要的两行截断。 */
 body.kb-chat-page .kb-list-summary {
   display: block;
