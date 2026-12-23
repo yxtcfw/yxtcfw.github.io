@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#030c17" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#eef4f8" media="(prefers-color-scheme: light)"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><title>页面未找到</title><meta name="description" content="访问的页面不存在或已移动，可从首页或文章入口继续浏览。"><meta name="robots" content="noindex,nofollow"><meta property="og:type" content="website"><meta property="og:site_name" content="宇轩同创"><meta property="og:locale" content="zh_CN"><meta property="og:title" content="页面未找到"><meta property="og:description" content="访问的页面不存在或已移动，可从首页或文章入口继续浏览。"><link rel="stylesheet" href="/_astro/BaseLayout.VsIfIHxH.css"></head> <body class>   <main id="main" class="doc-page kb-main">  <section class="doc-hero notfound kb-hero kb-link-arrow" aria-labelledby="notfound-title"> <p class="notfound__code kb-notfound-code" aria-hidden="true">404</p> <h1 id="notfound-title">页面未找到</h1> <p class="doc-hero__summary kb-hero-summary">
+你访问的页面可能已移动、更名，或链接有误。可以从下面的入口继续浏览。
+</p> </section> <div class="doc-next-grid kb-next-grid" aria-label="404 页面导航"> <a class="doc-next-card kb-next-card" href="/"> <span class="doc-next-card__label kb-next-label">返回</span> <span class="doc-next-card__title kb-next-title">站点首页</span> <span class="doc-next-card__note kb-next-note">查看站点介绍与主要入口</span> </a> <a class="doc-next-card kb-next-card" href="/hk/districe/"> <span class="doc-next-card__label kb-next-label">继续浏览</span> <span class="doc-next-card__title kb-next-title">文章列表</span> <span class="doc-next-card__note kb-next-note">查看已整理的套餐测评与办理攻略</span> </a> </div>  </main>   <script>
+      (() => {
+        const timers = new WeakMap();
+
+        function feedback(button, text, state) {
+          button.textContent = text;
+          if (state) button.dataset.state = state;
+          else delete button.dataset.state;
+          clearTimeout(timers.get(button));
+          timers.set(button, window.setTimeout(() => {
+            button.textContent = '复制';
+            delete button.dataset.state;
+          }, 1600));
+        }
+      })();
+    </script> </body> </html>

@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>API 实时选卡测评 · 号卡同创助手</title>
+<style>
+  :root {
+    --paper: #F7F2E9;
+    --surface: #FFFCF6;
+    --ink: #1F1B18;
+    --muted: #7A6F66;
+    --line: #E7DDD0;
+    --accent: #F05D3E;
+    --accent-soft: #FFE2D6;
+    --shadow: 0 10px 30px rgba(80,58,40,.10);
+    --shadow-active: 0 14px 38px rgba(240,93,62,.22);
+    --ease-spring: cubic-bezier(.2,1.3,.4,1);
+    --ease-slide: cubic-bezier(.65,0,.35,1);
+    --wheel-h: clamp(224px, 42vh, 360px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #EAE3D7; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; justify-content: center; align-items: center; padding: 24px;
+  }
+  .phone {
+    width: 100%; max-width: 430px; height: min(880px, calc(100vh - 48px));
+    background: var(--paper); border-radius: 36px;
+    box-shadow: 0 30px 80px rgba(60,45,32,.20);
+    overflow: hidden; position: relative; display: flex; flex-direction: column;
+  }
+  .screen {
+    display: none; flex: 1; flex-direction: column; min-height: 0;
+    padding: 28px 24px calc(24px + env(safe-area-inset-bottom)); position: relative;
+  }
+  .screen.active { display: flex; animation: screenIn .36s var(--ease-slide) both; }
+  @keyframes screenIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+  body.long-page { display: block; height: auto; min-height: 100%; padding: 24px 0; }
+  body.long-page .phone { height: auto; min-height: calc(100vh - 48px); overflow: visible; margin: 0 auto; }
+  body.long-page #result { height: auto; overflow: visible; }
+  body.long-page .sticky {
+    position: static; bottom: auto; z-index: auto;
+    margin: 18px -24px 0; padding: 18px 24px calc(18px + env(safe-area-inset-bottom));
+    background: transparent; border-top: 1px dashed var(--line);
+  }
+  body.long-page .toast { position: fixed; bottom: 92px; }
+  body.long-page .tweak-btn,
+  body.long-page .tweaks { position: static; right: auto; bottom: auto; }
+  body.long-page .tweak-btn { display: block; margin: 12px auto 0; }
+  body.long-page .tweaks { width: 100%; max-width: 260px; margin: 12px auto 0; }
+  body.quiz-flow { display: block; height: auto; min-height: 100%; padding: 24px 0; }
+  body.quiz-flow .phone { height: auto; min-height: calc(100vh - 48px); overflow: visible; margin: 0 auto; }
+  body.quiz-flow #quiz { height: auto; overflow: visible; }
+  body.quiz-flow .step-body { flex: 1; min-height: 0; overflow: visible; }
+  body.quiz-flow .toast { position: fixed; bottom: 92px; }
+  body.quiz-flow .tweak-btn,
+  body.quiz-flow .tweaks { position: static; right: auto; bottom: auto; }
+  body.quiz-flow .tweak-btn { display: block; margin: 12px auto 0; }
+  body.quiz-flow .tweaks { width: 100%; max-width: 260px; margin: 12px auto 0; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--accent); text-transform: uppercase; }
+  .brandline { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
+
+  /* 开始页 */
+  #start { justify-content: center; }
+  .start-mark {
+    width: 56px; height: 56px; border-radius: 18px; background: var(--ink); color: var(--paper);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800; letter-spacing: -.04em; margin-bottom: 28px;
+  }
+  .start-title { font-size: 40px; line-height: 1.16; font-weight: 800; letter-spacing: -.035em; margin-bottom: 16px; text-wrap: pretty; }
+  .start-sub { font-size: 15px; line-height: 1.7; color: var(--muted); margin-bottom: 40px; }
+  .primary-btn {
+    width: 100%; border: 0; border-radius: 999px; background: var(--accent); color: #fff;
+    font: inherit; font-size: 17px; font-weight: 700; padding: 18px 20px; cursor: pointer;
+    box-shadow: var(--shadow-active);
+    transition: transform .22s var(--ease-spring), filter .2s ease, opacity .2s ease;
+  }
+  .primary-btn:active { transform: scale(.97); filter: brightness(.95); }
+  .primary-btn:disabled { opacity: .35; box-shadow: none; cursor: default; transform: none; }
+  .ghost-btn {
+    width: 100%; border: 1px solid var(--line); border-radius: 999px; background: transparent;
+    color: var(--muted); font: inherit; font-size: 14px; font-weight: 600;
+    padding: 14px 20px; cursor: pointer; margin-top: 12px;
+  }
+  .sample-note { margin-top: 18px; font-size: 11px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+  /* 平台选择 */
+  .platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  .platform-card {
+    min-height: 92px; border: 1.5px solid var(--line); border-radius: 18px; background: var(--surface);
+    color: var(--ink); font: inherit; text-align: left; padding: 14px; cursor: pointer;
+    display: flex; flex-direction: column; justify-content: space-between;
+    transition: transform .2s var(--ease-spring), border-color .2s, background .2s;
+  }
+  .platform-card:active { transform: scale(.96); }
+  .platform-card.on { border-color: var(--accent); background: var(--accent-soft); }
+  .platform-card b { font-size: 15px; }
+  .platform-card span { font-size: 11px; color: var(--muted); line-height: 1.45; }
+  .platform-card.on span { color: var(--ink); }
+
+  /* 三步答题 */
+  .quiz-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .step-count { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); }
+  .back-btn {
+    border: 0; background: transparent; color: var(--muted); font: inherit;
+    font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px 10px; margin-left: -10px; min-height: 44px;
+  }
+  .back-btn:disabled { opacity: .3; cursor: default; }
+  .progress { display: flex; gap: 6px; margin-bottom: 26px; }
+  .progress i { flex: 1; height: 4px; border-radius: 999px; background: var(--line); transition: background .4s ease, transform .4s ease; }
+  .progress i.on { background: var(--accent); transform: scaleY(1.5); }
+  .step-body { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+  .question { font-size: 29px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; margin-bottom: 10px; text-wrap: pretty; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 22px; }
+  .step-foot { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .step-foot .primary-btn { font-size: 16px; padding: 15px 20px; }
+
+  /* Step1 市级地区 */
+  .search-input {
+    width: 100%; border: 1.5px solid var(--line); border-radius: 14px;
+    background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
+    padding: 12px 14px; margin-bottom: 12px; outline: 2px solid transparent;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .sub-label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .04em; margin: 18px 0 10px; }
+  .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
+    padding: 9px 13px; cursor: pointer; transition: transform .2s var(--ease-spring), border-color .2s, background .2s;
+  }
+  .chip:active { transform: scale(.94); }
+  .chip.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .chip.wide { padding: 9px 16px; border-style: dashed; }
+  .selected-bar {
+    margin-top: 18px; padding: 12px 14px; border-radius: 14px;
+    background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .selected-bar b { color: #FFD0C1; }
+  .selected-bar button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+  .empty-hint { font-size: 12px; color: var(--muted); padding: 10px 0; }
+
+  /* Step1 省 / 市双轮滚动 */
+  .area-wheel-wrap { position: relative; margin: 6px 0 14px; }
+  .area-wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
+  .area-wheels .wheel { height: var(--wheel-h); }
+  .area-wheel-wrap .wheel-band {
+    left: 0; right: 0; top: calc((var(--wheel-h) - 44px) / 2); height: 44px;
+    border-top: 1.5px solid var(--accent); border-bottom: 1.5px solid var(--accent);
+    background: var(--accent-soft); border-radius: 12px; pointer-events: none; z-index: 0;
+  }
+  .area-wheel-head { display: flex; gap: 10px; margin-bottom: 8px; }
+  .area-wheel-head span { flex: 1; text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+  .area-wheels .wheel-item { font-size: 15px; }
+  .area-wheels .wheel-item.on { font-size: 18px; }
+  .area-readout { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .area-readout b { color: var(--accent); font-size: 18px; }
+
+  /* Step2 年龄滚动 */
+  .wheel-wrap { position: relative; margin: 6px 0 18px; }
+  .wheel {
+    height: var(--wheel-h); overflow-y: scroll; scroll-snap-type: y mandatory;
+    scrollbar-width: none; -ms-overflow-style: none;
+    mask-image: linear-gradient(to bottom, transparent, #000 32%, #000 68%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 32%, #000 68%, transparent);
+  }
+  .wheel::-webkit-scrollbar { display: none; }
+  .wheel-band {
+    position: absolute; left: 0; right: 0; top: calc((var(--wheel-h) - 44px) / 2); height: 44px;
+    border-top: 1.5px solid var(--accent); border-bottom: 1.5px solid var(--accent);
+    background: var(--accent-soft); border-radius: 12px; pointer-events: none; z-index: 0;
+  }
+  .wheel-list { padding: calc((var(--wheel-h) - 44px) / 2) 0; position: relative; z-index: 1; }
+  .wheel-item {
+    height: 44px; line-height: 44px; text-align: center; scroll-snap-align: center;
+    font-size: 17px; font-weight: 600; color: var(--muted); cursor: pointer;
+    transition: color .18s ease, transform .18s ease, font-weight .18s ease;
+  }
+  .wheel-item.on { color: var(--ink); font-size: 21px; font-weight: 800; transform: scale(1.04); }
+  .age-readout { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .age-readout b { font-size: 26px; color: var(--accent); letter-spacing: -.03em; }
+  .age-buttons { display: flex; gap: 12px; }
+  .age-buttons button {
+    flex: 1; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; padding: 12px; cursor: pointer;
+  }
+  .age-buttons button:active { transform: scale(.96); }
+
+  /* Step3 标签云 */
+  .tag-group { margin-bottom: 20px; }
+  .tag-group h4 { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .06em; margin-bottom: 10px; }
+  .tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag {
+    border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
+    padding: 10px 13px; cursor: pointer;
+    transition: transform .2s var(--ease-spring), border-color .2s, background .2s, box-shadow .2s;
+  }
+  .tag:active { transform: scale(.94); }
+  .tag.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 4px 14px rgba(240,93,62,.14); }
+  .tag.solo.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+  /* 结果页 */
+  #result { padding-bottom: 0; }
+  .result-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .restart { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 44px; }
+  .reveal { text-align: center; padding: 8px 0 16px; }
+  .reveal-num { font-size: 56px; line-height: 1; font-weight: 800; letter-spacing: -.05em; color: var(--accent); display: inline-block; }
+  .reveal-label { font-size: 19px; font-weight: 700; margin-top: 8px; }
+  .reveal-sub { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .conditions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .cond { font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+  .cond b { color: var(--accent); font-weight: 700; }
+  .api-error {
+    display: none; background: #FFF0E9; border: 1px solid #F7C8B7; color: #7A3A24;
+    border-radius: 14px; padding: 10px 12px; font-size: 12px; line-height: 1.55; margin-bottom: 12px;
+  }
+  .card-list {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 0 2px 108px;
+    display: flex; flex-direction: column; gap: 14px; scroll-snap-type: y proximity;
+  }
+  body.long-page .card-list {
+    flex: none; min-height: 0; height: auto; overflow: visible; padding: 0 2px 8px;
+    scroll-snap-type: none;
+  }
+  .loading { text-align: center; color: var(--muted); font-size: 13px; padding: 34px 10px; line-height: 1.7; }
+  .card {
+    width: 100%; min-height: calc(100% - 14px); scroll-snap-align: start;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 22px;
+    padding: 20px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  body.long-page .card {
+    min-height: calc(100vh - 220px); min-height: calc(100dvh - 220px);
+    scroll-snap-align: none; justify-content: flex-start;
+  }
+  .card-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-bottom: 12px; }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .card-title { font-size: 20px; font-weight: 800; line-height: 1.32; text-wrap: pretty; }
+  .evidence {
+    flex: 0 0 auto; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+    padding: 4px 8px; border-radius: 6px; border: 1.5px solid var(--ink); color: var(--ink); background: transparent;
+  }
+  .evidence.inferred { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+  .evidence.unknown { border: 0; color: var(--muted); padding-left: 0; padding-right: 0; }
+  .phone.no-evidence .evidence { display: none; }
+  .metrics { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 14px; }
+  .metric { font-size: 15px; color: var(--muted); }
+  .metric b { color: var(--ink); font-weight: 700; }
+  .area { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .area-judge { font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 5px; line-height: 1.5; }
+  .area-text {
+    font-size: 14px; line-height: 1.6; color: var(--muted); white-space: pre-wrap;
+  }
+  .detail-lines {
+    margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line);
+    font-size: 13px; line-height: 1.7; color: var(--muted); white-space: pre-line;
+  }
+  .detail-label { font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 5px; }
+  .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: auto; padding-top: 16px; }
+  .mini-btn {
+    border: 1.5px solid var(--accent); border-radius: 999px; background: transparent; color: var(--accent);
+    font: inherit; font-size: 13px; font-weight: 700; padding: 10px 16px; cursor: pointer;
+  }
+  .card-link { font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: none; border-bottom: 1.5px solid var(--accent); }
+  .sticky {
+    position: sticky; bottom: 0; margin: 0 -24px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--paper) 78%, rgba(247,242,233,0));
+  }
+  .sticky-row { display: flex; gap: 8px; margin-top: 8px; }
+  .sticky-row .ghost-btn { margin-top: 0; font-size: 12px; padding: 11px 8px; }
+  .sticky-note { text-align: center; font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .empty { justify-content: center; text-align: center; }
+  .empty h2 { font-size: 25px; margin-bottom: 12px; }
+  .empty p { color: var(--muted); font-size: 14px; line-height: 1.7; margin-bottom: 28px; }
+
+  .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+  .confetti i { position: absolute; top: -12px; width: 7px; height: 12px; border-radius: 2px; background: var(--accent); opacity: .85; animation: fall 1.2s ease-in forwards; }
+  @keyframes fall { to { transform: translateY(520px) rotate(420deg); opacity: 0; } }
+  .toast {
+    position: absolute; left: 50%; bottom: 92px; transform: translate(-50%, 12px);
+    background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease; z-index: 20; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .tweak-btn {
+    position: absolute; right: 12px; bottom: 12px; z-index: 30; width: 36px; height: 36px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 800;
+  }
+  .tweaks {
+    position: absolute; right: 12px; bottom: 56px; z-index: 31; width: 190px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: var(--shadow); padding: 14px; display: none;
+  }
+  .tweaks.open { display: block; }
+  .tweaks h4 { font-size: 12px; letter-spacing: .08em; margin-bottom: 10px; }
+  .tweaks label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; padding: 6px 0; }
+  .copy-sheet { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(31,27,24,.55); }
+  .copy-sheet.open { display: flex; }
+  .copy-sheet-card { width: 100%; max-width: 460px; max-height: 86vh; overflow: auto; background: var(--surface); border-radius: 22px; padding: 18px; box-shadow: 0 30px 80px rgba(31,27,24,.35); }
+  .copy-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .copy-sheet-head b { font-size: 16px; }
+  .copy-sheet-close { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 8px; min-height: 40px; }
+  .copy-sheet-tip { font-size: 12px; line-height: 1.6; color: var(--muted); margin-bottom: 10px; }
+  .copy-sheet textarea {
+    width: 100%; height: min(46vh, 360px); resize: vertical;
+    border: 1.5px solid var(--line); border-radius: 14px;
+    background: var(--paper); color: var(--ink);
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    padding: 12px; user-select: text; -webkit-user-select: text;
+  }
+  .copy-sheet-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .copy-sheet-actions .primary-btn, .copy-sheet-actions .ghost-btn { flex: 1; margin-top: 0; font-size: 13px; padding: 13px 10px; }
+  .no-motion *, .no-motion *::before, .no-motion *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+  @media (max-width: 520px) {
+    body { padding: 0; }
+    body.long-page,
+    body.quiz-flow { padding: 0; }
+    .phone { max-width: none; height: 100vh; height: 100dvh; border-radius: 0; box-shadow: none; }
+    body.long-page .phone,
+    body.quiz-flow .phone { min-height: 100vh; min-height: 100dvh; }
+    .screen { padding-top: max(28px, env(safe-area-inset-top)); }
+  }
+</style>
+</head>
+<body>
+<main class="phone" aria-label="API 实时选卡测评">
+  <section id="start" class="screen active">
+    <div class="start-mark">测</div>
+    <div class="eyebrow">平台 API 实时数据</div>
+    <h1 class="start-title">测一测<br>你适合哪张号卡</h1>
+    <p class="start-sub">先选平台，再滚动选省 / 市、滚年龄、勾条件。每次只读一个平台接口，地区原文与接口全字段一并复制给助手精筛。</p>
+    <button class="primary-btn" id="beginBtn">开始测评</button>
+    <button class="ghost-btn" id="aboutBtn">数据从哪里来</button>
+    <p class="sample-note">不读静态 cards.json · 172号卡走同源反向代理 · 不做 SEO</p>
+  </section>
+
+  <section id="platform" class="screen">
+    <div class="quiz-top">
+      <span class="eyebrow">第一步 · 选平台</span>
+      <span class="brandline">号卡同创助手</span>
+    </div>
+    <div class="question">先看哪个平台？</div>
+    <p class="hint">每次只加载一个平台的接口数据；切换平台会重新读取。卡业联盟的地区原文最完整。</p>
+    <div class="platform-grid" id="platformGrid"></div>
+    <div class="step-foot"><button class="primary-btn" id="platformNext" disabled>下一步：选城市</button></div>
+  </section>
+
+  <section id="quiz" class="screen">
+    <div class="quiz-top">
+      <button class="back-btn" id="backBtn">← 上一步</button>
+      <span class="step-count" id="stepCount">01 / 03</span>
+      <span class="brandline" id="quizSource">号卡同创助手</span>
+    </div>
+    <div class="progress" id="progress" role="progressbar" aria-label="测评进度" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"></div>
+    <div class="step-body" id="stepBody"></div>
+    <div class="step-foot"><button class="primary-btn" id="stepNext">下一步</button></div>
+  </section>
+
+  <section id="result" class="screen" aria-live="polite">
+    <div class="result-top">
+      <span class="eyebrow" id="resultSource">测评完成</span>
+      <button class="restart" id="restartBtn">↺ 重新测</button>
+    </div>
+    <div class="reveal">
+      <span class="reveal-num" id="revealNum">0</span>
+      <div class="reveal-label">张卡初步匹配</div>
+      <div class="reveal-sub" id="revealSub">市级粗筛，地区原文已保留给助手精筛</div>
+    </div>
+    <div class="conditions" id="conditions"></div>
+    <div class="api-error" id="apiError"></div>
+    <div class="card-list" id="cardList"></div>
+    <div class="sticky">
+      <button class="primary-btn" id="copyBtn">复制结果给号卡同创助手</button>
+      <div class="sticky-row">
+        <button class="ghost-btn" id="otherPlatformBtn">查看其他平台</button>
+        <button class="ghost-btn" id="refreshBtn">刷新当前平台</button>
+      </div>
+      <div class="sticky-note">含市级条件、地区原文与接口全字段 · 助手做最终精筛</div>
+    </div>
+  </section>
+
+  <section id="empty" class="screen empty">
+    <h2>这组条件下<br>暂时没有匹配的卡</h2>
+    <p>不是没有合适的卡，可能是筛得太细了。<br>改一两个条件，结果会立刻刷新。</p>
+    <button class="primary-btn" id="emptyBackBtn">改一下条件</button>
+  </section>
+
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <button class="tweak-btn" id="tweakBtn" aria-label="Tweaks">T</button>
+  <div class="tweaks" id="tweaks">
+    <h4>Tweaks</h4>
+    <label>动效 <input type="checkbox" id="motionToggle" checked></label>
+    <label>证据标签 <input type="checkbox" id="evidenceToggle" checked></label>
+  </div>
+  <div class="copy-sheet" id="copySheet" role="dialog" aria-modal="true" aria-label="手动复制">
+    <div class="copy-sheet-card">
+      <div class="copy-sheet-head"><b id="copySheetTitle">手动复制</b><button class="copy-sheet-close" id="copySheetClose" type="button">关闭</button></div>
+      <p class="copy-sheet-tip" id="copySheetTip">文本已选中，长按选择“拷贝”，然后发给号卡同创助手。</p>
+      <textarea id="copySheetText" readonly></textarea>
+      <div class="copy-sheet-actions">
+        <button class="ghost-btn" id="copySheetPrev" type="button">上一段</button>
+        <button class="primary-btn" id="copySheetNext" type="button">下一段</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var SOURCE_NAMES = {
+    flowcard: "172号卡", haoka87: "翼卡云", haomifi: "号易",
+    kakatx: "共创号卡", lm3: "卡业联盟", xv1: "浩卡联盟"
+  };
+
+  // 由 regions.py 内置 REGIONS_CONFIG 派生：31 省 + 3 特殊地区，344 个地级市。
+  // 字段：[简称, 全称, 城市列表(|分隔), 省别名(|分隔)]。
+  var AREA_DATA=[["北京","北京市","全市","北京|北京市|北京地区"],["天津","天津市","全市","天津|天津市|天津地区"],["河北","河北省","保定|唐山|廊坊|承德|沧州|衡水|邢台|邯郸|张家口|石家庄|秦皇岛","河北|河北省|河北地区"],["山西","山西省","临汾|吕梁|大同|太原|忻州|晋中|晋城|朔州|运城|长治|阳泉","山西|山西省|山西地区"],["内蒙古","内蒙古自治区","乌海|兴安|包头|赤峰|通辽|阿拉善|乌兰察布|呼伦贝尔|呼和浩特|巴彦淖尔|鄂尔多斯|锡林郭勒","内蒙古|内蒙古自治区|内蒙"],["辽宁","辽宁省","丹东|大连|抚顺|朝阳|本溪|沈阳|盘锦|营口|辽阳|铁岭|锦州|阜新|鞍山|葫芦岛","辽宁|辽宁省|辽宁地区"],["吉林","吉林省","四平|延边|松原|白城|白山|辽源|通化|长春|吉林市","吉林|吉林省|吉林地区"],["黑龙江","黑龙江省","伊春|大庆|绥化|鸡西|鹤岗|黑河|七台河|佳木斯|双鸭山|哈尔滨|牡丹江|大兴安岭|齐齐哈尔","黑龙江|黑龙江省|黑龙江地区"],["上海","上海市","全市","上海|上海市|上海地区"],["江苏","江苏省","南京|南通|宿迁|常州|徐州|扬州|无锡|泰州|淮安|盐城|苏州|镇江|连云港","江苏|江苏省|江苏地区"],["浙江","浙江省","丽水|台州|嘉兴|宁波|杭州|温州|湖州|绍兴|舟山|衢州|金华","浙江|浙江省|浙江地区"],["安徽","安徽省","亳州|六安|合肥|安庆|宣城|宿州|池州|淮北|淮南|滁州|芜湖|蚌埠|铜陵|阜阳|黄山|马鞍山","安徽|安徽省|安徽地区"],["福建","福建省","三明|南平|厦门|宁德|泉州|漳州|福州|莆田|龙岩","福建|福建省|福建地区"],["江西","江西省","上饶|九江|南昌|吉安|宜春|抚州|新余|萍乡|赣州|鹰潭|景德镇","江西|江西省|江西地区"],["山东","山东省","东营|临沂|威海|德州|日照|枣庄|泰安|济南|济宁|淄博|滨州|潍坊|烟台|聊城|菏泽|青岛","山东|山东省|山东地区|山东移动号码"],["河南","河南省","信阳|南阳|周口|商丘|安阳|开封|新乡|洛阳|漯河|濮阳|焦作|许昌|郑州|鹤壁|中牟|新郑|三门峡|平顶山|驻马店|航空港区","河南|河南省|河南地区"],["湖北","湖北省","十堰|咸宁|孝感|宜昌|恩施|武汉|荆州|荆门|襄阳|鄂州|随州|黄冈|黄石","湖北|湖北省|湖北地区"],["湖南","湖南省","娄底|岳阳|常德|怀化|株洲|永州|湘潭|湘西|益阳|衡阳|邵阳|郴州|长沙|张家界","湖南|湖南省|湖南地区"],["广东","广东省","东莞|中山|云浮|佛山|广州|惠州|揭阳|梅州|汕头|汕尾|江门|河源|深圳|清远|湛江|潮州|珠海|肇庆|茂名|阳江|韶关","广东|广东省|广东地区"],["广西","广西壮族自治区","北海|南宁|崇左|来宾|柳州|桂林|梧州|河池|玉林|百色|贵港|贺州|钦州|防城港","广西|广西壮族自治区|广西地区"],["海南","海南省","三亚|三沙|儋州|海口","海南|海南省|海南地区"],["重庆","重庆市","全市","重庆|重庆市|重庆地区"],["四川","四川省","乐山|内江|凉山|南充|宜宾|巴中|广元|广安|德阳|成都|泸州|甘孜|眉山|绵阳|自贡|资阳|达州|遂宁|雅安|攀枝花|阿坝藏族羌族","四川|四川省|四川地区"],["贵州","贵州省","安顺|毕节|贵阳|遵义|铜仁|黔南|六盘水|黔西南|黔东南苗族","贵州|贵州省|贵州地区"],["云南","云南省","临沧|丽江|保山|大理|德宏|怒江|文山|昆明|昭通|普洱|曲靖|楚雄|玉溪|迪庆|西双版纳|红河哈尼族","云南|云南省|云南地区"],["西藏","西藏自治区","山南|拉萨|昌都|林芝|那曲|阿里|日喀则","西藏|西藏自治区|西藏地区"],["陕西","陕西省","咸阳|商洛|安康|宝鸡|延安|榆林|汉中|渭南|西安|铜川","陕西|陕西省|陕西地区"],["甘肃","甘肃省","临夏|兰州|天水|定西|平凉|庆阳|张掖|武威|甘南|白银|酒泉|金昌|陇南|嘉峪关","甘肃|甘肃省|甘肃地区"],["青海","青海省","果洛|海东|海北|玉树|西宁|黄南|海南州|海南藏族|海西蒙古族","青海|青海省|青海地区"],["宁夏","宁夏回族自治区","中卫|吴忠|固原|银川|石嘴山","宁夏|宁夏回族自治区|宁夏地区"],["新疆","新疆维吾尔自治区","伊犁|北屯|双河|和田|哈密|喀什|塔城|奎屯|昌吉|五家渠|吐鲁番|阿克苏|阿勒泰|阿拉尔|乌鲁木齐|克孜勒苏|克拉玛依|博尔塔拉|可克达拉|图木舒克|巴音郭楞","新疆|新疆维吾尔自治区|新疆地区"],["中国香港","中国香港特别行政区","全市","中国香港|中国香港特别行政区|香港|香港特别行政区"],["中国澳门","中国澳门特别行政区","全市","中国澳门|中国澳门特别行政区|澳门|澳门特别行政区"],["中国台湾","中国台湾省","全市","中国台湾|中国台湾省|台湾|台湾省"]];
+
+  var PROV = AREA_DATA.map(function (r) {
+    return { short: r[0], full: r[1], cities: r[2].split("|"), aliases: r[3].split("|") };
+  });
+
+  // API 契约：flowcard 走同源反代；其余五源浏览器直连。
+  // 渠道码与此前 H5 办理链接同源，不是私密凭证；lm3 位移长度是公开前端编码参数。
+  var API_CONFIG = {
+    flowcard: { list: "/api/flowcard/list", detail: "/api/flowcard/detail", limit: 40 },
+    haoka87: {
+      endpoint: "https://lingqu.87haoka.cn/api/shop/goodsList",
+      promoCode: "zkBwYZ9d",
+      detailBase: "https://lingqu.87haoka.cn/shop/#/pages/goods/index"
+    },
+    haomifi: {
+      endpoint: "https://hyapi.haomifi.com/v11/micro_store_list/page_goods",
+      agentId: "9ac11246c5a7783c2210db56129c38e0",
+      siteBase: "https://ec.haomifi.com/#"
+    },
+    kakatx: {
+      endpoint: "https://haoka.kakatx.com/haoka/index/goods",
+      token: "MTYzMTIzfDE3OTcxNjU1NTE0MzhoYW9rYTY2Ng",
+      detailBase: "https://haoka.kakatx.com/web/#/pages/detail/index1"
+    },
+    lm3: {
+      endpoint: "https://server.gantanhao.com/api/product/productListH5",
+      secret: "mySecretKey123",
+      from: "dacdab5d-df53-4465-a660-f389cadf14e1",
+      detailBase: "https://lm3.cn/about"
+    },
+    xv1: {
+      endpoint: "https://api.haokavip.com/open/shop/goods",
+      mallId: "YUvl0H0H8/X55aKtyHQGQw=="
+    }
+  };
+
+  var TAG_GROUPS = [
+    { key: "fee", label: "月租", tags: [
+      { v: "19", label: "19 元档" }, { v: "29", label: "29 元档" }, { v: "39", label: "39 元档" },
+      { v: "49", label: "49 元以上" }, { v: "any", label: "不限月租", clear: true }
+    ]},
+    { key: "operator", label: "运营商", tags: [
+      { v: "联通", label: "联通" }, { v: "电信", label: "电信" }, { v: "移动", label: "移动" },
+      { v: "广电", label: "广电" }, { v: "any", label: "都可以", clear: true }
+    ]},
+    { key: "flow", label: "通用流量", tags: [
+      { v: "100", label: "100G 以上" }, { v: "150", label: "150G 以上" }, { v: "200", label: "200G 以上" },
+      { v: "any", label: "不限流量", clear: true }
+    ]},
+    { key: "voice", label: "通话分钟", tags: [
+      { v: "has", label: "要带通话" }, { v: "any", label: "不限通话", clear: true }
+    ]},
+    { key: "evidence", label: "地区证据", tags: [
+      { v: "observed", label: "接口原文" }, { v: "inferred", label: "需核实" }, { v: "unknown", label: "未提供" }
+    ]},
+    { key: "sort", label: "结果排序", solo: true, tags: [
+      { v: "balanced", label: "综合" }, { v: "flow", label: "流量优先" },
+      { v: "fee", label: "月租优先" }, { v: "voice", label: "通话优先" }
+    ]}
+  ];
+
+  function defaultState() {
+    return {
+      source: "", province: "全国", city: "", age: 30,
+      tags: { fee: [], operator: [], flow: [], voice: [],
+              evidence: ["observed", "inferred", "unknown"], sort: ["balanced"] }
+    };
+  }
+  var state = defaultState();
+  var quizStep = 0, matched = [], excludedByArea = 0;
+  var cache = {}, loadSeq = 0, fatalError = false;
+  var motionOn = true, evidenceOn = true;
+  var provinceQuery = "", cityQuery = "", platformReturn = false;
+  var WHEEL_ITEM_H = 44;
+  var COPY_CHUNK_LIMIT = 60000;
+  var copyChunks = [], copyIndex = 0;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = ["start", "platform", "quiz", "result", "empty"];
+
+  function showScreen(id) {
+    screens.forEach(function (s) { $(s).classList.toggle("active", s === id); });
+    document.body.classList.toggle("long-page", id === "result");
+    document.body.classList.toggle("quiz-flow", id === "quiz" && quizStep < 2);
+    closeCopySheet();
+    if (window.scrollTo) window.scrollTo(0, 0);
+  }
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch];
+    });
+  }
+  function label(source) { return SOURCE_NAMES[source] || source || "未选平台"; }
+  function provinceByName(name) {
+    for (var i = 0; i < PROV.length; i++) if (PROV[i].short === name) return PROV[i];
+    return null;
+  }
+
+  /* ---------- 通用取值与文案 ---------- */
+  function text(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+  function num(v) {
+    var s = text(v).replace(/,/g, "");
+    if (!s) return null;
+    var m = s.match(/-?\d+(?:\.\d+)?/);
+    return m ? Number(m[0]) : null;
+  }
+  function stripHtml(v) {
+    return text(v)
+      .replace(/<br\s*\/?\s*>/gi, "\n")
+      .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCharCode(Number(d)); })
+      .replace(/\n{2,}/g, "\n").trim();
+  }
+  function boolText(v) {
+    if (v === null || v === undefined || v === "") return "";
+    if (v === true || v === 1 || v === "1") return "是";
+    if (v === false || v === 0 || v === "0") return "否";
+    return text(v);
+  }
+  function parseAgeRange(v) {
+    var m = text(v).match(/(\d{2})\s*[-~至到]\s*(\d{2})/);
+    return m ? { min: Number(m[1]), max: Number(m[2]) } : { min: null, max: null };
+  }
+  function areaScopeFromText(raw) {
+    var t = text(raw);
+    if (!t) return "unknown";
+    var deny = /不发|禁发|不发货|禁售|不支持|不办理/.test(t);
+    var allow = /仅发|仅限|仅支持|仅可|可发地区|发货地区|发货范围|发货区域|可办理|发全国/.test(t);
+    if (deny) return "deny";
+    if (allow) return "allow";
+    return "unknown";
+  }
+  function operatorFromText(v) {
+    var t = text(v);
+    if (/移动/.test(t)) return "移动";
+    if (/联通/.test(t)) return "联通";
+    if (/电信/.test(t)) return "电信";
+    if (/广电/.test(t)) return "广电";
+    return "";
+  }
+  function extrasFrom(pairs) {
+    var out = [];
+    (pairs || []).forEach(function (p) {
+      if (!p) return;
+      var value = text(p[1]);
+      if (value) out.push({ label: text(p[0]), value: value });
+    });
+    return out;
+  }
+  function makeCard(o) {
+    var extras = extrasFrom(o.extraPairs);
+    return {
+      id: text(o.id), source: text(o.source), title: text(o.title) || "未命名号卡",
+      operator: text(o.operator), monthlyFee: o.monthlyFee == null ? null : Number(o.monthlyFee),
+      generalFlow: o.generalFlow == null ? null : Number(o.generalFlow),
+      voiceMinutes: o.voiceMinutes == null ? null : Number(o.voiceMinutes),
+      ageMin: o.ageMin == null ? null : Number(o.ageMin),
+      ageMax: o.ageMax == null ? null : Number(o.ageMax),
+      areaText: text(o.areaText), areaKind: text(o.areaKind) || "unknown",
+      areaScope: text(o.areaScope) || "unknown", url: text(o.url),
+      extras: extras, detailText: extras.map(function (e) { return e.label + "：" + e.value; }).join("\n"),
+      raw: o.raw || null, _areaNote: ""
+    };
+  }
+
+  /* ---------- 网络层 ---------- */
+  function request(url, options, timeoutMs) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 12000);
+    var opts = Object.assign({}, options || {});
+    opts.signal = ctrl.signal;
+    opts.cache = "no-store";
+    opts.credentials = "omit";
+    return fetch(url, opts).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.text();
+    }).then(function (body) {
+      try { return JSON.parse(body); } catch (e) { return body; }
+    }).finally(function () { clearTimeout(timer); });
+  }
+  function unwrapProxy(doc) {
+    if (!doc || typeof doc !== "object") throw new Error("接口响应不是对象");
+    if (doc.ok === false) throw new Error(text(doc.message || doc.error || "代理返回失败"));
+    if (doc.schema === "flowcard-proxy/v1" && Object.prototype.hasOwnProperty.call(doc, "data")) return doc.data;
+    return doc;
+  }
+  function pickList(data) {
+    if (Array.isArray(data)) return data;
+    if (!data || typeof data !== "object") return [];
+    var candidates = [data.data, data.rows, data.items, data.list];
+    for (var i = 0; i < candidates.length; i++) {
+      if (Array.isArray(candidates[i])) return candidates[i];
+      if (candidates[i] && typeof candidates[i] === "object" && Array.isArray(candidates[i].list)) return candidates[i].list;
+      if (candidates[i] && typeof candidates[i] === "object" && Array.isArray(candidates[i].items)) return candidates[i].items;
+    }
+    return [];
+  }
+  function absoluteUrl(value, base) {
+    var s = text(value);
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    return base.replace(/#\/?$/, "") + "/" + s.replace(/^#\//, "").replace(/^\//, "");
+  }
+
+  /* ---------- 六平台 adapter ---------- */
+  function mapFlowcard(raw) {
+    var item = raw || {};
+    var url = text(item.shareUrl) || ("https://web.haokalingqu.com" + text(item.tuiPath));
+    var a = text(item.age1), b = text(item.age2);
+    var age = a || b ? { min: a ? Number(a) : null, max: b ? Number(b) : null } : { min: null, max: null };
+    var flow = num(item.tyLiuliang), voice = num(item.tonghua);
+    return makeCard({
+      id: "flowcard-" + text(item.productIDStr || item.productID || item.id),
+      source: "flowcard", title: item.name || item.taocan, operator: text(item.isp),
+      monthlyFee: num(item.nowPrice != null && item.nowPrice !== "" ? item.nowPrice : item.oldPrice),
+      generalFlow: flow === 0 ? null : flow, voiceMinutes: voice === 0 ? null : voice,
+      ageMin: age.min, ageMax: age.max,
+      areaText: "", areaKind: "unknown", areaScope: "unknown", url: url,
+      extraPairs: [
+        ["套餐", item.taocan], ["价格单位", item.priceUnitStr],
+        ["选号", item.isSelectNum], ["照片", item.isPhotos],
+        ["宣传词", Array.isArray(item.keywords) ? item.keywords.join("，") : item.words]
+      ], raw: item
+    });
+  }
+
+  function mapHaoka87(raw) {
+    var item = raw || {};
+    var tagLabels = (item.tagsSelect || []).map(function (t) { return text(t && t.label); }).filter(Boolean);
+    var areaText = tagLabels.filter(function (t) { return /发全国|仅发|不发|禁发|发货/.test(t); }).join("；");
+    if (!areaText && text(item.provinceCode) && text(item.provinceCode) !== "uniArea") areaText = text(item.provinceCode);
+    var id = text(item.id);
+    var url = API_CONFIG.haoka87.detailBase + "?goodsId=" + encodeURIComponent(id) +
+              "&promoCode=" + encodeURIComponent(text(item.promoCode || API_CONFIG.haoka87.promoCode));
+    var opMap = { "1": "移动", "2": "联通", "3": "电信", "4": "广电" };
+    var flow = num(item.commonFlow), voice = num(item.callDuration), fee = num(item.favourMonthFee != null && item.favourMonthFee !== "" ? item.favourMonthFee : item.monthFee);
+    return makeCard({
+      id: "haoka87-" + id, source: "haoka87", title: item.name || item.des,
+      operator: opMap[text(item.operatorType)] || operatorFromText(item.name),
+      monthlyFee: fee, generalFlow: flow === 0 ? null : flow, voiceMinutes: voice === 0 ? null : voice,
+      ageMin: null, ageMax: null,
+      areaText: areaText, areaKind: areaText ? "inferred" : "unknown", areaScope: areaScopeFromText(areaText),
+      url: url,
+      extraPairs: [
+        ["所有标签", tagLabels.join(" / ")], ["合约期", item.contractTerm ? item.contractTerm + " 个月" : ""],
+        ["配送", item.shipping], ["需上传照片", boolText(item.uploadPhoto)],
+        ["归属地", item.numberRegionName || item.provinceCode], ["套餐说明", stripHtml(item.des || item.tips)]
+      ], raw: item
+    });
+  }
+
+  function mapHaomifi(raw) {
+    var item = raw || {};
+    var cfg = item.config && typeof item.config === "object" ? item.config : {};
+    var ship = Array.isArray(item.shipAreas) ? item.shipAreas.join("、") : text(item.shipAreas);
+    var areaText = [text(cfg.goods_subtitle), ship].filter(Boolean).join("；");
+    var url = absoluteUrl(item.copy, API_CONFIG.haomifi.siteBase) ||
+              absoluteUrl(item.template, API_CONFIG.haomifi.siteBase) ||
+              absoluteUrl(item.edit, API_CONFIG.haomifi.siteBase);
+    var age = parseAgeRange(text(item.age_min) + "-" + text(item.age_max));
+    var flow = num(cfg.current), voice = num(cfg.telephone);
+    var msgs = Array.isArray(item.settle_accounts_msg) ? item.settle_accounts_msg.join("；") : text(item.settle_accounts_msg);
+    return makeCard({
+      id: "haomifi-" + text(item.goods_id || item.parent_goods_id), source: "haomifi",
+      title: item.p_goods_name || item.name || item.goods_name, operator: operatorFromText(item.p_goods_name),
+      monthlyFee: num(cfg.current_monthly), generalFlow: flow === 0 ? null : flow, voiceMinutes: voice === 0 ? null : voice,
+      ageMin: age.min, ageMax: age.max,
+      areaText: areaText, areaKind: areaText ? "inferred" : "unknown", areaScope: areaScopeFromText(areaText),
+      url: url,
+      extraPairs: [
+        ["原月租", cfg.original_monthly], ["定向流量", cfg.directional],
+        ["首充要求", cfg.charge_description || item.charge_description], ["归属地规则", item.place],
+        ["结算说明", msgs], ["套餐副标题", cfg.goods_subtitle]
+      ], raw: item
+    });
+  }
+
+  function mapKakatx(raw) {
+    var item = raw || {};
+    var more = {};
+    if (typeof item.more === "string") { try { more = JSON.parse(item.more) || {}; } catch (e) { more = {}; } }
+    else if (item.more && typeof item.more === "object") more = item.more;
+    var areaText = stripHtml(item.regionText);
+    var scope = areaScopeFromText(areaText);
+    if (scope === "unknown" && areaText) scope = "unknown"; // regionText 无明确标记时保留，不误判为可发
+    var url = API_CONFIG.kakatx.detailBase + "?goods_id=" + encodeURIComponent(text(item.id));
+    var age = parseAgeRange(item.age);
+    var voice = num(item.callDuration);
+    return makeCard({
+      id: "kakatx-" + text(item.id), source: "kakatx", title: item.goodsName || item.goodsNo,
+      operator: operatorFromText(item.goodsName || item.belonging),
+      monthlyFee: num(item.price), generalFlow: num(item.flowsA), voiceMinutes: voice === 0 ? null : voice,
+      ageMin: age.min, ageMax: age.max,
+      areaText: areaText, areaKind: areaText ? "observed" : "unknown", areaScope: scope,
+      url: url,
+      extraPairs: [
+        ["归属地", item.belonging], ["年龄原文", item.age],
+        ["是否需资质证明", boolText(item.isCertificate)], ["是否需卡板照片", boolText(item.isCardPhoto)],
+        ["是否需公安码", boolText(item.isPublicSecurityCode)], ["是否需实名链接", boolText(item.isRealNameLink)],
+        ["是否需学生证明", boolText(item.isStudentProof)], ["是否可选号", boolText(item.isSelectNumber)],
+        ["配送", more.express], ["激活", more.jhfs], ["首充", more.pay_url],
+        ["合约/优惠期", more.yhq || more.hyq], ["注销规则", more.del || more.fjfs],
+        ["套餐摘要", stripHtml(item.summary || item.suppleDesc)], ["详情正文", stripHtml(item.content).slice(0, 600)]
+      ], raw: item
+    });
+  }
+
+  function mapLm3(raw) {
+    var item = raw || {};
+    var areaText = text(item.forbiddenArea);
+    var url = API_CONFIG.lm3.detailBase + "?from=" + encodeURIComponent(API_CONFIG.lm3.from) +
+              "&codeNumber=" + encodeURIComponent(text(item.codeNumber));
+    var age = parseAgeRange(item.ageLimit);
+    return makeCard({
+      id: "lm3-" + text(item.id || item.codeNumber), source: "lm3", title: item.name || item.subName,
+      operator: operatorFromText(item.type || item.name),
+      monthlyFee: (text(item.subName).match(/(\d+(?:\.\d+)?)元/) || [])[1] || null,
+      generalFlow: (text(item.subName).match(/包(\d+(?:\.\d+)?)G/) || [])[1] || null,
+      voiceMinutes: (text(item.subName).match(/\+(\d+(?:\.\d+)?)分钟/) || [])[1] || null,
+      ageMin: age.min, ageMax: age.max,
+      areaText: areaText, areaKind: areaText ? "observed" : "unknown", areaScope: areaScopeFromText(areaText),
+      url: url,
+      extraPairs: [
+        ["宣传语", item.subName], ["年龄原文", item.ageLimit], ["合约期", item.packageContract],
+        ["配送", item.deliveryMethod], ["激活", item.openCardMethod], ["首充", item.firstChargeChannel],
+        ["标签", item.tags], ["备注", item.otherRemarks], ["类型", item.type]
+      ], raw: item
+    });
+  }
+
+  function mapXv1(raw) {
+    var item = raw || {};
+    var areaText = text(item.not_deliver_goods);
+    var age = parseAgeRange(item.age || item.setage);
+    var voice = num(item.telephone);
+    return makeCard({
+      id: "xv1-" + text(item.id), source: "xv1", title: item.name || item.system_name,
+      operator: operatorFromText(item.yys || item.name),
+      monthlyFee: num(item.current_monthly || item.original_monthly), generalFlow: num(item.current),
+      voiceMinutes: voice === 0 ? null : voice, ageMin: age.min, ageMax: age.max,
+      areaText: areaText, areaKind: areaText ? "observed" : "unknown",
+      areaScope: /不发|禁发|不发货|禁售/.test(areaText) ? "deny" : "unknown",
+      url: text(item.link),
+      extraPairs: [
+        ["运营商", item.yys], ["年龄原文", item.age || item.setage], ["套餐介绍", stripHtml(item.jieshao)],
+        ["首充", item.charge_description], ["配送", item.baoyou], ["有效期", item.ltime],
+        ["其他说明", item.other], ["归属地", item.gsd], ["副标题", item.subtitle]
+      ], raw: item
+    });
+  }
+
+  function lm3Encode(payload) {
+    var s = encodeURIComponent(JSON.stringify(payload));
+    var off = API_CONFIG.lm3.secret.length, out = "";
+    for (var i = 0; i < s.length; i++) out += String.fromCharCode((s.charCodeAt(i) + off) % 256);
+    return out;
+  }
+  function lm3Decode(value) {
+    var s = typeof value === "string" ? value : JSON.stringify(value);
+    var off = API_CONFIG.lm3.secret.length, shifted = "";
+    for (var i = 0; i < s.length; i++) shifted += String.fromCharCode((s.charCodeAt(i) - off + 256) % 256);
+    var once = shifted, twice = shifted;
+    try { once = decodeURIComponent(shifted); } catch (e) {}
+    try { twice = decodeURIComponent(once); } catch (e) {}
+    try { return JSON.parse(twice); } catch (e) { return {}; }
+  }
+
+  function loadFlowcard() {
+    var p = provinceByName(state.province);
+    var q = new URLSearchParams();
+    q.set("province", p ? p.full : "");
+    q.set("city", state.city && state.city !== "全市" ? state.city : "");
+    var op = state.tags.operator[0] || "";
+    if (op && op !== "any") q.set("operator", op);
+    q.set("page", "1");
+    q.set("limit", String(API_CONFIG.flowcard.limit));
+    return request(API_CONFIG.flowcard.list + "?" + q.toString(), {}, 15000).then(function (doc) {
+      var data = unwrapProxy(doc);
+      var items = pickList(data);
+      var entry = { cards: items.map(mapFlowcard), fetchedAt: new Date().toISOString(), note: "", warning: "" };
+      return enrichFlowcard(entry).then(function () { return entry; });
+    });
+  }
+
+  function enrichFlowcard(entry) {
+    var cards = entry.cards.slice(0, 30);
+    var okCount = 0, failCount = 0;
+
+    function one(card) {
+      var promoUrl = text(card.url);
+      if (!promoUrl) { failCount++; return Promise.resolve(); }
+      return request(API_CONFIG.flowcard.detail, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ promoUrl: promoUrl })
+      }, 10000).then(function (doc) {
+        var data = unwrapProxy(doc);
+        var response = data && typeof data === "object" && data.data ? data.data : data;
+        var pack = (response && response.pack) || {};
+        var pud = (response && response.pud) || {};
+        var noCitys = stripHtml(pack.noCitys || pack.notCity || pack.area);
+        if (noCitys) {
+          card.areaText = noCitys;
+          card.areaKind = "observed";
+          card.areaScope = areaScopeFromText(noCitys);
+        }
+        var age = parseAgeRange(pack.ages || pack.age);
+        if (age.min != null) card.ageMin = age.min;
+        if (age.max != null) card.ageMax = age.max;
+        var price = num(pud.nowPrice);
+        if (price != null) card.monthlyFee = price;
+        var more = extrasFrom([
+          ["禁发地区原文", noCitys], ["年龄要求原文", stripHtml(pack.ages || pack.age)],
+          ["合约期限", stripHtml(pack.contractPeriod)], ["配送方式", stripHtml(pack.expressMeth)],
+          ["激活方式", stripHtml(pack.actMeth)], ["详情价格", pud.nowPrice != null ? pud.nowPrice + " 元/月" : ""]
+        ]);
+        card.extras = card.extras.concat(more);
+        card.detailText = card.extras.map(function (e) { return e.label + "：" + e.value; }).join("\n");
+        okCount++;
+      }).catch(function () { failCount++; });
+    }
+
+    var i = 0;
+    function nextBatch() {
+      if (i >= cards.length) return Promise.resolve();
+      var batch = cards.slice(i, i + 4);
+      i += 4;
+      return Promise.all(batch.map(one)).then(nextBatch);
+    }
+    return nextBatch().then(function () {
+      if (!entry.cards.length) return;
+      if (okCount === 0 && failCount > 0) {
+        entry.warning = "172号卡详情代理未就绪，地区字段未取到；这些卡按“未提供”保留，交助手核实。";
+      } else if (failCount > 0) {
+        entry.warning = "172号卡详情取到 " + okCount + "/" + (okCount + failCount) + " 条；未取到的卡按“未提供”保留。";
+      }
+    });
+  }
+
+  function loadHaoka87() {
+    var q = new URLSearchParams();
+    q.set("promoCode", API_CONFIG.haoka87.promoCode);
+    q.set("page", "1");
+    return request(API_CONFIG.haoka87.endpoint + "?" + q.toString(), {}, 15000).then(function (doc) {
+      var items = pickList(doc && doc.data ? doc.data : doc);
+      return { cards: items.map(mapHaoka87), fetchedAt: new Date().toISOString(), note: "", warning: "" };
+    });
+  }
+
+  function loadHaomifi() {
+    var body = new URLSearchParams({
+      page: "1", agent_id: API_CONFIG.haomifi.agentId, active: "999", is_hot: "3"
+    }).toString();
+    function go(withHeader) {
+      var headers = { "Content-Type": "application/x-www-form-urlencoded" };
+      if (withHeader) headers.RecommendAgentId = API_CONFIG.haomifi.agentId;
+      return request(API_CONFIG.haomifi.endpoint, { method: "POST", headers: headers, body: body }, 15000);
+    }
+    return go(true).catch(function () { return go(false); }).then(function (doc) {
+      var items = pickList(doc);
+      return {
+        cards: items.map(mapHaomifi), fetchedAt: new Date().toISOString(),
+        note: "", warning: items.length ? "" : "号易接口未返回条目。",
+        retriedWithoutHeader: true
+      };
+    });
+  }
+
+  function loadKakatx() {
+    var q = new URLSearchParams({ token: API_CONFIG.kakatx.token, page: "1" });
+    function go(withHeader) {
+      var opts = {};
+      if (withHeader) opts.headers = { token: API_CONFIG.kakatx.token };
+      return request(API_CONFIG.kakatx.endpoint + "?" + q.toString(), opts, 15000);
+    }
+    return go(false).then(function (doc) {
+      if (pickList(doc).length) return doc;
+      return go(true);
+    }).then(function (doc) {
+      var items = pickList(doc);
+      return { cards: items.map(mapKakatx), fetchedAt: new Date().toISOString(), note: "", warning: "" };
+    });
+  }
+
+  function loadLm3() {
+    var payload = {
+      page: 1, pageSize: 50, type: "", isSelectNumber: null, name: "", codeNumber: "",
+      location: "", isOnSale: 1, isProvince: null, rebateType: null, isRecommend: "",
+      shiceaddress: "", shiceage: "", nowDayChecked: ""
+    };
+    return request(API_CONFIG.lm3.endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jiamei: lm3Encode(payload) })
+    }, 15000).then(function (textOrDoc) {
+      var doc = lm3Decode(textOrDoc);
+      var result = doc && doc.result && typeof doc.result === "object" ? doc.result : {};
+      var items = Array.isArray(result.data) ? result.data : [];
+      return { cards: items.map(mapLm3), fetchedAt: new Date().toISOString(), note: "", warning: "" };
+    });
+  }
+
+  function loadXv1() {
+    var q = new URLSearchParams({ mall_id: API_CONFIG.xv1.mallId, page: "1" });
+    return request(API_CONFIG.xv1.endpoint + "?" + q.toString(), {}, 15000).then(function (doc) {
+      var items = pickList(doc && doc.data ? doc.data : doc);
+      return { cards: items.map(mapXv1), fetchedAt: new Date().toISOString(), note: "", warning: "" };
+    });
+  }
+
+  var ADAPTERS = {
+    flowcard: loadFlowcard, haoka87: loadHaoka87, haomifi: loadHaomifi,
+    kakatx: loadKakatx, lm3: loadLm3, xv1: loadXv1
+  };
+
+  function ensureData(source) {
+    if (cache[source]) return Promise.resolve(cache[source]);
+    return ADAPTERS[source]().then(function (entry) {
+      cache[source] = entry;
+      return entry;
+    });
+  }
+
+  /* ---------- 平台页 ---------- */
+  var PLATFORM_NOTES = {
+    flowcard: "172号卡 · 详情经同源代理", haoka87: "翼卡云 · 列表直连",
+    haomifi: "号易 · 列表直连", kakatx: "共创号卡 · 列表直连",
+    lm3: "卡业联盟 · 市级原文最完整", xv1: "浩卡联盟 · 列表直连"
+  };
+  function renderPlatform() {
+    var html = "";
+    Object.keys(PLATFORM_NOTES).forEach(function (key) {
+      html += '<button type="button" class="platform-card' + (state.source === key ? " on" : "") +
+        '" data-source="' + key + '"><b>' + escapeHtml(label(key)) + '</b><span>' +
+        escapeHtml(PLATFORM_NOTES[key]) + '</span></button>';
+    });
+    $("platformGrid").innerHTML = html;
+    $("platformNext").disabled = !state.source;
+    $("platformNext").textContent = platformReturn ? "换平台后重新筛选" : "下一步：选城市";
+    Array.prototype.forEach.call($("platformGrid").querySelectorAll("[data-source]"), function (btn) {
+      btn.addEventListener("click", function () {
+        state.source = btn.getAttribute("data-source");
+        renderPlatform();
+      });
+    });
+    showScreen("platform");
+  }
+
+  /* ---------- Step 1：省 / 市双轮滚动 ---------- */
+  var AREA_PROV_OPTIONS = [{ short: "全国", full: "全国都可以", cities: ["全市"], aliases: [] }].concat(PROV);
+
+  function areaProvIndex() {
+    if (!state.province || state.province === "全国") return 0;
+    for (var i = 0; i < PROV.length; i++) if (PROV[i].short === state.province) return i + 1;
+    return 0;
+  }
+  function areaProvAt(index) {
+    var i = Math.max(0, Math.min(AREA_PROV_OPTIONS.length - 1, index));
+    return AREA_PROV_OPTIONS[i];
+  }
+  function areaCitiesOf(p) {
+    if (!p || p.short === "全国") return ["全市"];
+    var cities = p.cities && p.cities.length ? p.cities : [];
+    return cities.indexOf("全市") >= 0 ? cities : ["全市"].concat(cities);
+  }
+  function areaCityIndex(p) {
+    var list = areaCitiesOf(p);
+    if (!state.city) return 0;
+    for (var i = 0; i < list.length; i++) if (list[i] === state.city) return i;
+    return 0;
+  }
+  function areaReadout() {
+    var p = areaProvAt(areaProvIndex());
+    var labelText = p.short === "全国" ? "全国都可以" : p.short + " · " + (state.city || "未选城市");
+    var el = $("areaReadout");
+    if (el) el.innerHTML = "当前：<b>" + escapeHtml(labelText) + "</b>";
+    $("stepNext").disabled = false;
+  }
+  function markSelected(items, attr, value) {
+    Array.prototype.forEach.call(items, function (item) {
+      var on = Number(item.getAttribute(attr)) === value;
+      item.classList.toggle("on", on);
+      item.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+  function renderCityWheel(p) {
+    var listEl = $("cityWheelList"), wheel = $("cityWheel");
+    if (!listEl) return;
+    var cityIndex = areaCityIndex(p);
+    listEl.innerHTML = areaCitiesOf(p).map(function (c, i) {
+      var on = i === cityIndex;
+      var labelText = p.short === "全国" ? "全国都可以" : c;
+      return '<div class="wheel-item' + (on ? " on" : "") + '" data-ci="' + i +
+        '" role="option" aria-selected="' + (on ? "true" : "false") + '">' + escapeHtml(labelText) + '</div>';
+    }).join("");
+    if (wheel) {
+      wheel._cityList = areaCitiesOf(p);
+      wheel.scrollTop = cityIndex * WHEEL_ITEM_H;
+      Array.prototype.forEach.call(listEl.querySelectorAll("[data-ci]"), function (item) {
+        item.addEventListener("click", function () {
+          var idx = Number(item.getAttribute("data-ci"));
+          wheel.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: motionOn ? "smooth" : "auto" });
+          selectAreaCity(idx);
+        });
+      });
+    }
+  }
+  function selectAreaProvince(index) {
+    var p = areaProvAt(index), old = areaProvAt(areaProvIndex());
+    if (p.short === old.short) return;
+    var cities = areaCitiesOf(p);
+    var keepCity = old.short !== "全国" && p.short !== "全国" && cities.indexOf(state.city) >= 0;
+    state.province = p.short;
+    state.city = p.short === "全国" ? "" : (keepCity ? state.city : (cities[0] || "全市"));
+    if ($("stepBody")) markSelected($("stepBody").querySelectorAll("[data-pi]"), "data-pi", index);
+    renderCityWheel(p);
+    areaReadout();
+  }
+  function selectAreaCity(index) {
+    var list = areaCitiesOf(areaProvAt(areaProvIndex()));
+    state.city = list[Math.max(0, Math.min(list.length - 1, index))];
+    if ($("stepBody")) markSelected($("stepBody").querySelectorAll("[data-ci]"), "data-ci", index);
+    areaReadout();
+  }
+  function renderAreaStep() {
+    var pi = areaProvIndex(), p = areaProvAt(pi), ci = areaCityIndex(p);
+    var provItems = AREA_PROV_OPTIONS.map(function (o, i) {
+      var on = i === pi;
+      return '<div class="wheel-item' + (on ? " on" : "") + '" data-pi="' + i +
+        '" role="option" aria-selected="' + (on ? "true" : "false") + '">' + escapeHtml(o.short) + '</div>';
+    }).join("");
+    var cityItems = areaCitiesOf(p).map(function (c, i) {
+      var on = i === ci;
+      var labelText = p.short === "全国" ? "全国都可以" : c;
+      return '<div class="wheel-item' + (on ? " on" : "") + '" data-ci="' + i +
+        '" role="option" aria-selected="' + (on ? "true" : "false") + '">' + escapeHtml(labelText) + '</div>';
+    }).join("");
+    var html = '<div class="question">你在哪个城市办卡？</div>' +
+      '<p class="hint">上下滚动省份和城市，精确到市级；先选“全市”表示全省范围，地区原文会一起复制给助手精筛。</p>' +
+      '<div class="area-wheel-head"><span>省份 / 地区</span><span>城市</span></div>' +
+      '<div class="area-wheel-wrap"><div class="wheel-band"></div><div class="area-wheels">' +
+        '<div class="wheel" id="provinceWheel" role="listbox" aria-label="滚动选择省份"><div class="wheel-list">' + provItems + '</div></div>' +
+        '<div class="wheel" id="cityWheel" role="listbox" aria-label="滚动选择城市"><div class="wheel-list" id="cityWheelList">' + cityItems + '</div></div>' +
+      '</div></div>' +
+      '<div class="area-readout" id="areaReadout"></div>' +
+      '<div class="selected-bar"><span>滚动即选中，点击选项也可直接定位。</span>' +
+      '<button type="button" id="clearArea">回到全国</button></div>';
+    $("stepBody").innerHTML = html;
+    $("stepNext").textContent = "下一步";
+    areaReadout();
+
+    var pw = $("provinceWheel"), cw = $("cityWheel");
+    pw.scrollTop = pi * WHEEL_ITEM_H;
+    cw._cityList = areaCitiesOf(p);
+    cw.scrollTop = ci * WHEEL_ITEM_H;
+    var pTicking = false, cTicking = false;
+    pw.addEventListener("scroll", function () {
+      if (pTicking) return;
+      pTicking = true;
+      requestAnimationFrame(function () {
+        pTicking = false;
+        var next = Math.max(0, Math.min(AREA_PROV_OPTIONS.length - 1, Math.round(pw.scrollTop / WHEEL_ITEM_H)));
+        selectAreaProvince(next);
+      });
+    });
+    cw.addEventListener("scroll", function () {
+      if (cTicking) return;
+      cTicking = true;
+      requestAnimationFrame(function () {
+        cTicking = false;
+        var list = cw._cityList || areaCitiesOf(areaProvAt(areaProvIndex()));
+        var next = Math.max(0, Math.min(list.length - 1, Math.round(cw.scrollTop / WHEEL_ITEM_H)));
+        selectAreaCity(next);
+      });
+    });
+    Array.prototype.forEach.call(pw.querySelectorAll("[data-pi]"), function (item) {
+      item.addEventListener("click", function () {
+        var idx = Number(item.getAttribute("data-pi"));
+        pw.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: motionOn ? "smooth" : "auto" });
+        selectAreaProvince(idx);
+      });
+    });
+    Array.prototype.forEach.call(cw.querySelectorAll("[data-ci]"), function (item) {
+      item.addEventListener("click", function () {
+        var idx = Number(item.getAttribute("data-ci"));
+        cw.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: motionOn ? "smooth" : "auto" });
+        selectAreaCity(idx);
+      });
+    });
+    $("clearArea").addEventListener("click", function () {
+      state.province = "全国"; state.city = "";
+      pw.scrollTo({ top: 0, behavior: motionOn ? "smooth" : "auto" });
+      markSelected(pw.querySelectorAll("[data-pi]"), "data-pi", 0);
+      renderCityWheel(areaProvAt(0));
+      areaReadout();
+    });
+  }
+
+  /* ---------- Step 2：18 起年龄滚动 ---------- */
+  var AGE_MIN = 18, AGE_MAX = 70, ITEM_H = 44;
+
+  function renderAgeStep() {
+    var html = '<div class="question">你的年龄是？</div>' +
+      '<p class="hint">从 18 岁起滚动选择；没有年龄标注的卡会保留，交给助手判断。</p>' +
+      '<div class="wheel-wrap"><div class="wheel-band"></div><div class="wheel" id="ageWheel" role="listbox" aria-label="选择年龄">' +
+      '<div class="wheel-list">';
+    for (var a = AGE_MIN; a <= AGE_MAX; a++) {
+      html += '<div class="wheel-item' + (a === state.age ? " on" : "") + '" data-age="' + a +
+        '" role="option" aria-selected="' + (a === state.age ? "true" : "false") + '">' + a + ' 岁</div>';
+    }
+    html += '</div></div></div>' +
+      '<div class="age-readout">选中：<b id="ageReadout">' + state.age + '</b> 岁</div>' +
+      '<div class="age-buttons"><button type="button" id="ageMinus" aria-label="减小年龄">−</button>' +
+      '<button type="button" id="agePlus" aria-label="增大年龄">＋</button></div>';
+    $("stepBody").innerHTML = html;
+    $("stepNext").textContent = "下一步";
+    $("stepNext").disabled = false;
+
+    var wheel = $("ageWheel");
+    wheel.scrollTop = (state.age - AGE_MIN) * ITEM_H;
+    var ticking = false;
+    wheel.addEventListener("scroll", function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        ticking = false;
+        var next = Math.max(AGE_MIN, Math.min(AGE_MAX, AGE_MIN + Math.round(wheel.scrollTop / ITEM_H)));
+        if (next !== state.age) setAge(next, false);
+      });
+    });
+    Array.prototype.forEach.call(wheel.querySelectorAll("[data-age]"), function (item) {
+      item.addEventListener("click", function () { setAge(Number(item.getAttribute("data-age")), true); });
+    });
+    $("ageMinus").addEventListener("click", function () { setAge(Math.max(AGE_MIN, state.age - 1), true); });
+    $("agePlus").addEventListener("click", function () { setAge(Math.min(AGE_MAX, state.age + 1), true); });
+  }
+
+  function setAge(value, scroll) {
+    state.age = value;
+    var wheel = $("ageWheel");
+    if (wheel && scroll) wheel.scrollTo({ top: (value - AGE_MIN) * ITEM_H, behavior: motionOn ? "smooth" : "auto" });
+    Array.prototype.forEach.call($("stepBody").querySelectorAll("[data-age]"), function (item) {
+      var on = Number(item.getAttribute("data-age")) === value;
+      item.classList.toggle("on", on);
+      item.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    var readout = $("ageReadout");
+    if (readout) readout.textContent = String(value);
+  }
+
+  /* ---------- Step 3：同页标签云多选 ---------- */
+  function tagDef(key, value) {
+    var group = TAG_GROUPS.filter(function (g) { return g.key === key; })[0];
+    var found = group.tags.filter(function (t) { return t.v === value; })[0];
+    return found || {};
+  }
+  function toggleTag(key, value) {
+    var def = tagDef(key, value);
+    var selected = state.tags[key];
+    if (def.clear) { state.tags[key] = []; renderTagStep(); return; }
+    var group = TAG_GROUPS.filter(function (g) { return g.key === key; })[0];
+    if (group.solo) { state.tags[key] = [value]; renderTagStep(); return; }
+    var pos = selected.indexOf(value);
+    if (pos >= 0) selected.splice(pos, 1); else selected.push(value);
+    renderTagStep();
+  }
+  function renderTagStep() {
+    var html = '<div class="question">还要什么条件？</div>' +
+      '<p class="hint">同一页多选即可；不选的分组不做限制。</p>';
+    TAG_GROUPS.forEach(function (g) {
+      html += '<div class="tag-group"><h4>' + escapeHtml(g.label) + '</h4><div class="tag-cloud">';
+      g.tags.forEach(function (t) {
+        var on = state.tags[g.key].indexOf(t.v) >= 0;
+        html += '<button type="button" class="tag' + (g.solo ? " solo" : "") + (on ? " on" : "") +
+          '" data-key="' + g.key + '" data-val="' + escapeHtml(t.v) + '">' + escapeHtml(t.label) + '</button>';
+      });
+      html += '</div></div>';
+    });
+    $("stepBody").innerHTML = html;
+    $("stepNext").textContent = "看结果";
+    $("stepNext").disabled = false;
+    Array.prototype.forEach.call($("stepBody").querySelectorAll("[data-key]"), function (btn) {
+      btn.addEventListener("click", function () { toggleTag(btn.getAttribute("data-key"), btn.getAttribute("data-val")); });
+    });
+  }
+
+  function renderQuiz() {
+    $("stepCount").textContent = String(quizStep + 1).padStart(2, "0") + " / 03";
+    $("progress").setAttribute("aria-valuenow", String(quizStep + 1));
+    $("progress").innerHTML = [0, 1, 2].map(function (i) {
+      return "<i class='" + (i <= quizStep ? "on" : "") + "'></i>";
+    }).join("");
+    $("backBtn").disabled = quizStep === 0;
+    $("quizSource").textContent = label(state.source);
+    if (quizStep === 0) renderAreaStep();
+    else if (quizStep === 1) renderAgeStep();
+    else renderTagStep();
+    showScreen("quiz");
+  }
+
+  /* ---------- 市级地区判定（宁多勿漏，原文留证） ---------- */
+  function splitTokens(value) {
+    return String(value || "").split(/[,，、;；:：\s]+/).filter(function (t) { return t.length > 0; });
+  }
+  function parseAreaTokens(value) {
+    var raw = String(value || ""), out = [], re = /([^,，、;；:：\s（）()]+)\s*[（(]([^）)]+)[）)]/g, m, last = 0;
+    function pushPart(part) {
+      splitTokens(part).forEach(function (t) { out.push({ t: t, grouped: false }); });
+    }
+    while ((m = re.exec(raw))) {
+      pushPart(raw.slice(last, m.index));
+      splitTokens(m[2]).forEach(function (t) { out.push({ t: t, grouped: true, parent: m[1] }); });
+      last = re.lastIndex;
+    }
+    pushPart(raw.slice(last));
+    return out;
+  }
+  function hasCityInToken(token, p) {
+    for (var i = 0; i < p.cities.length; i++) {
+      if (p.cities[i] !== "全市" && token.indexOf(p.cities[i]) >= 0) return true;
+    }
+    return false;
+  }
+  function matchProvince(token, p) {
+    for (var i = 0; i < p.aliases.length; i++) if (token.indexOf(p.aliases[i]) >= 0) return true;
+    return false;
+  }
+  function areaDecision(card, p, city) {
+    if (!p) return { keep: true, note: "未选地区" };
+    if (p.short === "全国") return { keep: true, note: "按全国范围保留" };
+    var raw = String(card.areaText).trim();
+    if (/发全国|全国发货|可发全国/.test(raw)) {
+      return { keep: true, note: card.areaKind === "observed" ? "原文标全国可发" : "推断为全国可发，交助手核实" };
+    }
+    if (card.areaKind !== "observed" || !raw) {
+      return { keep: true, note: "接口未提供 observed 地区原文，交助手核实" };
+    }
+    if (/^(无|以运营商审核为准|以运营商审核为主)$/.test(raw) || raw.indexOf("以运营商审核") >= 0) {
+      return { keep: true, note: "原文未给明确地区，保留待核实" };
+    }
+    if (card.areaScope === "unknown") {
+      return { keep: true, note: "地区原文语义不明，保留待核实" };
+    }
+    var scope = card.areaScope === "deny" || /禁发|不发|不发货|禁售|不支持/.test(raw) ? "deny" : "allow";
+    var tokens = parseAreaTokens(raw);
+    var provinceWide = tokens.some(function (t) {
+      return !t.grouped && matchProvince(t.t, p) && !hasCityInToken(t.t, p);
+    });
+    var cityHit = tokens.some(function (t) {
+      if (city === "全市") return matchProvince(t.t, p);
+      return t.t.indexOf(city) >= 0;
+    });
+    if (scope === "deny") {
+      if (provinceWide) return { keep: false, note: "全省禁发" };
+      if (cityHit) return { keep: false, note: "本市禁发" };
+      return { keep: true, note: "原文未见本市禁发，保留待精筛" };
+    }
+    if (provinceWide || cityHit) return { keep: true, note: "命中可发原文" };
+    return { keep: false, note: "可发原文未包含本地" };
+  }
+
+  /* ---------- 过滤与结果 ---------- */
+  function tagMatch(card) {
+    var t = state.tags;
+    if (t.fee.length && !t.fee.some(function (v) {
+      var f = card.monthlyFee;
+      if (f == null) return true;
+      if (v === "19") return f >= 15 && f <= 23;
+      if (v === "29") return f >= 24 && f <= 33;
+      if (v === "39") return f >= 34 && f <= 43;
+      if (v === "49") return f >= 49;
+      return true;
+    })) return false;
+    if (t.operator.length && card.operator && t.operator.indexOf(card.operator) < 0) return false;
+    if (t.flow.length && !t.flow.some(function (v) {
+      var f = card.generalFlow;
+      if (f == null) return true;
+      return f >= Number(v);
+    })) return false;
+    if (t.voice.indexOf("has") >= 0 && card.voiceMinutes != null && card.voiceMinutes <= 0) return false;
+    if (t.evidence.length && t.evidence.indexOf(card.areaKind) < 0) return false;
+    if (card.ageMin != null && card.ageMax != null && (state.age < card.ageMin || state.age > card.ageMax)) return false;
+    return true;
+  }
+
+  function filterCards(entry) {
+    var p = state.province === "全国"
+      ? { short: "全国", full: "全国", cities: [], aliases: [] }
+      : provinceByName(state.province);
+    var city = state.city;
+    excludedByArea = 0;
+    var list = (entry.cards || []).filter(function (card) {
+      if (!tagMatch(card)) return false;
+      var decision = areaDecision(card, p, city);
+      card._areaNote = decision.note;
+      if (!decision.keep) { excludedByArea++; return false; }
+      return true;
+    });
+    var sortBy = state.tags.sort[0] || "balanced";
+    var rank = { observed: 0, inferred: 1, unknown: 2 };
+    list.sort(function (a, b) {
+      if (rank[a.areaKind] !== rank[b.areaKind]) return rank[a.areaKind] - rank[b.areaKind];
+      if (sortBy === "fee") return (a.monthlyFee || 999) - (b.monthlyFee || 999);
+      if (sortBy === "flow") return (b.generalFlow || 0) - (a.generalFlow || 0);
+      if (sortBy === "voice") return (b.voiceMinutes || 0) - (a.voiceMinutes || 0);
+      return 0;
+    });
+    return list;
+  }
+
+  function metric(value, labelText, unit) {
+    if (value === null || value === undefined || value === "") return "";
+    return "<span class='metric'>" + labelText + " <b>" + escapeHtml(value) + "</b>" + (unit || "") + "</span>";
+  }
+  function renderCards() {
+    $("cardList").innerHTML = matched.map(function (c, i) {
+      var areaText = c.areaText || "接口未提供地区原文，请交给助手核实。";
+      var ev = c.areaKind === "observed" ? "接口原文" : c.areaKind === "inferred" ? "需核实" : "未提供";
+      return '<article class="card" style="animation:screenIn .36s var(--ease-slide) both; animation-delay:' + Math.min(i, 6) * 40 + 'ms">' +
+        '<div class="card-kicker">第 ' + (i + 1) + ' / ' + matched.length + ' 张 · ' + escapeHtml(label(c.source)) + '</div>' +
+        '<div class="card-head"><div class="card-title">' + escapeHtml(c.title) + '</div>' +
+        '<span class="evidence ' + c.areaKind + '">' + ev + '</span></div>' +
+        '<div class="metrics">' + metric(c.monthlyFee, "月租", " 元") + metric(c.generalFlow, "通用流量", " G") +
+          metric(c.voiceMinutes, "通话", " 分钟") +
+          "<span class=\"metric\">年龄 <b>" + (c.ageMin == null ? "—" : c.ageMin) + "-" + (c.ageMax == null ? "—" : c.ageMax) + "</b></span>" +
+          "<span class=\"metric\">平台 <b>" + escapeHtml(label(c.source)) + "</b></span></div>" +
+        '<div class="area"><div class="area-judge">地区判定：' + escapeHtml(c._areaNote || "") + '</div>' +
+        '<div class="area-text">' + escapeHtml(areaText) + '</div></div>' +
+        (c.detailText ? '<div class="detail-lines"><div class="detail-label">办理条件与补充字段</div>' + escapeHtml(c.detailText) + '</div>' : '') +
+        '<div class="card-actions"><button class="mini-btn copy-one" type="button" data-id="' + escapeHtml(c.id) + '">复制这条详情</button>' +
+        '<a class="card-link" href="' + escapeHtml(c.url) + '" target="_blank" rel="noopener noreferrer">查看办理页</a></div>' +
+      '</article>';
+    }).join("");
+    Array.prototype.forEach.call($("cardList").querySelectorAll(".copy-one"), function (btn) {
+      btn.addEventListener("click", function () {
+        var card = matched.filter(function (c) { return c.id === btn.getAttribute("data-id"); })[0];
+        if (card) copyWithFallback([makeCardDetailText(card)]);
+      });
+    });
+  }
+
+  function conditionsParts() {
+    var area = state.province === "全国" ? "全国" : (state.province + (state.city ? " · " + state.city : ""));
+    var parts = [["平台", label(state.source)], ["地区", area], ["年龄", state.age + " 岁"]];
+    TAG_GROUPS.forEach(function (g) {
+      if (!state.tags[g.key].length) return;
+      parts.push([g.label, state.tags[g.key].map(function (v) { return tagDef(g.key, v).label || v; }).join("/")]);
+    });
+    return parts.filter(function (p) { return p[1]; });
+  }
+  function conditionsText() {
+    return conditionsParts().map(function (p) { return p[0] + "：" + p[1]; }).join(" / ");
+  }
+  function renderConditions() {
+    $("conditions").innerHTML = conditionsParts().map(function (p) {
+      return '<span class="cond"><b>' + escapeHtml(p[0]) + '</b>：' + escapeHtml(p[1]) + '</span>';
+    }).join("");
+  }
+  function showWarning(message) {
+    var box = $("apiError");
+    if (!message) { box.style.display = "none"; box.textContent = ""; return; }
+    box.style.display = "block";
+    box.textContent = message;
+  }
+
+  function countUp(target) {
+    var el = $("revealNum");
+    if (!motionOn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.textContent = String(target); return;
+    }
+    var t0 = performance.now(), duration = 800;
+    function frame(now) {
+      var p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  function confettiBurst() {
+    var box = $("confetti");
+    box.innerHTML = "";
+    if (!motionOn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (var i = 0; i < 18; i++) {
+      var bit = document.createElement("i");
+      bit.style.left = (8 + Math.random() * 84) + "%";
+      bit.style.animationDelay = (Math.random() * .18) + "s";
+      bit.style.transform = "rotate(" + Math.random() * 180 + "deg)";
+      box.appendChild(bit);
+    }
+    setTimeout(function () { box.innerHTML = ""; }, 1500);
+  }
+  function showToast(message) {
+    var el = $("toast");
+    el.textContent = message; el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+
+  function showLoading() {
+    showScreen("result");
+    $("resultSource").textContent = label(state.source) + " · 读取中";
+    $("revealNum").textContent = "…";
+    $("revealSub").textContent = "正在读取 " + label(state.source) + " 接口…";
+    $("conditions").innerHTML = "";
+    showWarning("");
+    $("cardList").innerHTML = '<div class="loading">正在读取平台 API<br>只加载当前选中的一个平台</div>';
+    $("cardList").style.display = "block";
+    $("copyBtn").disabled = true;
+    $("refreshBtn").disabled = true;
+  }
+
+  function runFilter() {
+    if (!state.source) { renderPlatform(); return; }
+    var seq = ++loadSeq;
+    fatalError = false;
+    showLoading();
+    renderConditions();
+    ensureData(state.source).then(function (entry) {
+      if (seq !== loadSeq) return;
+      matched = filterCards(entry);
+      $("resultSource").textContent = label(state.source) + " · API 实时";
+      $("revealSub").textContent = "市级粗筛：另有 " + excludedByArea + " 张因地区原文明确不符被排除，原文已留给助手精筛";
+      showWarning(entry.warning || "");
+      $("copyBtn").disabled = false;
+      $("refreshBtn").disabled = false;
+      if (!matched.length) { showScreen("empty"); return; }
+      showScreen("result");
+      countUp(matched.length);
+      confettiBurst();
+      renderCards();
+    }).catch(function (err) {
+      if (seq !== loadSeq) return;
+      fatalError = true;
+      matched = [];
+      $("resultSource").textContent = label(state.source) + " · 读取失败";
+      $("revealNum").textContent = "—";
+      $("revealSub").textContent = "接口没有返回可用数据，请换平台或刷新重试";
+      showWarning("读取失败：" + (err && err.message ? err.message : "未知错误") +
+        "。172号卡需先部署 /api/flowcard/* 同源代理；其余平台受上游 CORS 影响时也会失败。");
+      $("cardList").innerHTML = "";
+      $("copyBtn").disabled = true;
+      $("refreshBtn").disabled = false;
+      showScreen("result");
+    });
+  }
+
+  function rawFieldsText(card) {
+    var raw = card && Object.prototype.hasOwnProperty.call(card, "raw") ? card.raw : null;
+    var value = "";
+    try { value = JSON.stringify(raw, null, 2); } catch (e) { value = String(raw == null ? "" : raw); }
+    value = value || "null";
+    return value.split("\n").map(function (line) { return "    " + line; }).join("\n");
+  }
+
+  function copyHeaderLines() {
+    var entry = cache[state.source] || { fetchedAt: "", warning: "" };
+    return ["【号卡同创助手 · API 实时市级粗筛】",
+            "条件：" + conditionsText(),
+            "平台数据源：" + label(state.source) + "（API 列表实时读取）",
+            "读取时间：" + (entry.fetchedAt || "未知"),
+            "匹配 " + matched.length + " 张；地区明确排除 " + excludedByArea + " 张。", ""];
+  }
+  function copyFooterLine() {
+    return "请按我选择的城市做市级精筛，明确说明哪些卡在我这里确实可办；inferred / unknown 不要当成 observed。";
+  }
+  function cardCopyLines(c, i) {
+    var lines = [(i + 1) + ". " + c.title];
+    lines.push("   月租：" + (c.monthlyFee == null ? "—" : c.monthlyFee + "元") +
+               " / 通用流量：" + (c.generalFlow == null ? "—" : c.generalFlow + "G") +
+               " / 通话：" + (c.voiceMinutes == null ? "—" : c.voiceMinutes + "分钟"));
+    lines.push("   年龄：" + (c.ageMin == null ? "—" : c.ageMin) + "-" + (c.ageMax == null ? "—" : c.ageMax) +
+               " / 平台：" + label(c.source));
+    lines.push("   地区判定：" + (c._areaNote || "—"));
+    lines.push("   地区原文（" + c.areaKind + " / " + c.areaScope + "）：" + (c.areaText || "未提供"));
+    if (c.detailText) lines.push("   办理条件与补充字段：" + c.detailText.replace(/\n/g, "；"));
+    lines.push("   接口原始全字段（未裁剪，上游接口原文）：");
+    lines.push(rawFieldsText(c));
+    lines.push("   办理页：" + c.url);
+    lines.push("");
+    return lines;
+  }
+  function makeCopyText() {
+    var lines = copyHeaderLines();
+    matched.forEach(function (c, i) { lines = lines.concat(cardCopyLines(c, i)); });
+    lines.push(copyFooterLine());
+    return lines.join("\n");
+  }
+  function makeCopyChunks() {
+    var full = makeCopyText();
+    if (full.length <= COPY_CHUNK_LIMIT) return [full];
+    var prefix = copyHeaderLines().join("\n") + "\n\n";
+    var suffix = "\n\n" + copyFooterLine();
+    var chunks = [], current = "";
+    matched.forEach(function (c, i) {
+      var block = cardCopyLines(c, i).join("\n");
+      var piece = current ? "\n\n" + block : block;
+      if (current && (prefix + current + piece + suffix).length > COPY_CHUNK_LIMIT) {
+        chunks.push(prefix + current + suffix);
+        current = block;
+      } else {
+        current += piece;
+      }
+    });
+    if (current) chunks.push(prefix + current + suffix);
+    if (!chunks.length) chunks.push(full);
+    var total = chunks.length;
+    return chunks.map(function (text, i) {
+      return text.replace(prefix, prefix + "【第 " + (i + 1) + " / " + total + " 段】\n");
+    });
+  }
+
+  function makeCardDetailText(c) {
+    var area = state.province === "全国" ? "全国" : (state.province + (state.city ? " · " + state.city : ""));
+    var lines = ["【号卡同创助手 · 单条号卡详情】", "标题：" + c.title, "平台：" + label(c.source),
+                 "月租：" + (c.monthlyFee == null ? "—" : c.monthlyFee + "元"),
+                 "通用流量：" + (c.generalFlow == null ? "—" : c.generalFlow + "G"),
+                 "通话：" + (c.voiceMinutes == null ? "—" : c.voiceMinutes + "分钟"),
+                 "年龄：" + (c.ageMin == null ? "—" : c.ageMin) + "-" + (c.ageMax == null ? "—" : c.ageMax),
+                 "我所在城市：" + (area || "未选"),
+                 "地区判定：" + (c._areaNote || "—"),
+                 "地区原文（" + c.areaKind + " / " + c.areaScope + "）：" + (c.areaText || "未提供")];
+    if (c.detailText) lines.push("办理条件与补充字段：\n" + c.detailText);
+    lines.push("接口原始全字段（未裁剪，上游接口原文）：", rawFieldsText(c),
+               "办理页：" + c.url,
+               "", "请判断这张卡在我所在城市是否确实可办，并说明依据等级；不要把 inferred / unknown 当成 observed。");
+    return lines.join("\n");
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0";
+    ta.style.left = "-9999px"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    if (ta.setSelectionRange) { try { ta.setSelectionRange(0, text.length); } catch (e) {} }
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function openCopySheet(list, index, autoFailed) {
+    copyChunks = list; copyIndex = index || 0;
+    $("copySheet").classList.add("open");
+    $("copySheetTitle").textContent = list.length > 1
+      ? "手动复制 · 第 " + (copyIndex + 1) + " / " + list.length + " 段"
+      : "手动复制";
+    $("copySheetTip").textContent = autoFailed
+      ? "自动复制被浏览器拦截。文本已选中，长按选择“拷贝”，然后发给号卡同创助手。"
+      : (list.length > 1 ? "文本较长已分段。选中后长按“拷贝”，复制完点“下一段”。" : "文本已选中，长按选择“拷贝”，然后发给号卡同创助手。");
+    renderCopySheet();
+  }
+  function renderCopySheet() {
+    var text = copyChunks[copyIndex] || "";
+    $("copySheetText").value = text;
+    $("copySheetPrev").disabled = copyIndex === 0;
+    $("copySheetNext").textContent = copyIndex === copyChunks.length - 1 ? "完成" : "下一段";
+    if (!window.requestAnimationFrame) return;
+    requestAnimationFrame(function () {
+      var ta = $("copySheetText");
+      ta.focus(); ta.select();
+      if (ta.setSelectionRange) { try { ta.setSelectionRange(0, text.length); } catch (e) {} }
+    });
+  }
+  function closeCopySheet() {
+    if ($("copySheet")) $("copySheet").classList.remove("open");
+  }
+  function copyWithFallback(list) {
+    var chunks = (list || []).filter(function (x) { return typeof x === "string" && x; });
+    if (!chunks.length) return;
+    if (chunks.length > 1) {
+      openCopySheet(chunks, 0, false);
+      showToast("文本较长，已分成 " + chunks.length + " 段");
+      return;
+    }
+    var text = chunks[0];
+    if (legacyCopy(text)) { showToast("已复制，发给助手即可"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      try {
+        navigator.clipboard.writeText(text).then(function () { showToast("已复制，发给助手即可"); }, function () { openCopySheet(chunks, 0, true); });
+        return;
+      } catch (e) {}
+    }
+    openCopySheet(chunks, 0, true);
+  }
+
+  function resetAll() {
+    state = defaultState();
+    quizStep = 0; matched = []; excludedByArea = 0;
+    provinceQuery = ""; cityQuery = ""; platformReturn = false;
+    fatalError = false;
+    showWarning("");
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  $("beginBtn").addEventListener("click", function () { platformReturn = false; renderPlatform(); });
+  $("aboutBtn").addEventListener("click", function () {
+    showToast("列表直接读平台 API；172号卡详情经同源反代");
+  });
+  $("platformNext").addEventListener("click", function () {
+    if (!state.source) return;
+    if (platformReturn) { platformReturn = false; runFilter(); }
+    else { quizStep = 0; renderQuiz(); }
+  });
+  $("backBtn").addEventListener("click", function () { if (quizStep > 0) { quizStep -= 1; renderQuiz(); } });
+  $("stepNext").addEventListener("click", function () {
+    if (quizStep < 2) { quizStep += 1; renderQuiz(); } else runFilter();
+  });
+  $("restartBtn").addEventListener("click", function () { resetAll(); renderPlatform(); });
+  $("emptyBackBtn").addEventListener("click", function () { quizStep = 2; renderQuiz(); });
+  $("copyBtn").addEventListener("click", function () {
+    if (fatalError || !matched.length) { showToast("当前没有可复制的结果"); return; }
+    copyWithFallback(makeCopyChunks());
+  });
+  $("copySheetClose").addEventListener("click", closeCopySheet);
+  $("copySheetPrev").addEventListener("click", function () {
+    if (copyIndex > 0) { copyIndex -= 1; renderCopySheet(); }
+  });
+  $("copySheetNext").addEventListener("click", function () {
+    if (copyIndex < copyChunks.length - 1) { copyIndex += 1; renderCopySheet(); }
+    else closeCopySheet();
+  });
+  if (document.addEventListener) document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeCopySheet();
+  });
+  $("otherPlatformBtn").addEventListener("click", function () {
+    platformReturn = true; renderPlatform();
+  });
+  $("refreshBtn").addEventListener("click", function () {
+    delete cache[state.source]; runFilter();
+  });
+  $("tweakBtn").addEventListener("click", function () { $("tweaks").classList.toggle("open"); });
+  $("motionToggle").addEventListener("change", function (e) {
+    motionOn = e.target.checked;
+    $("revealNum").closest(".phone").classList.toggle("no-motion", !motionOn);
+  });
+  $("evidenceToggle").addEventListener("change", function (e) {
+    evidenceOn = e.target.checked;
+    $("revealNum").closest(".phone").classList.toggle("no-evidence", !evidenceOn);
+  });
+
+  renderPlatform();
+}());
+</script>
+</body>
+</html>
