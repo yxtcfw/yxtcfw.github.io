@@ -44,7 +44,8 @@ const pageMeta = {
 const siteName = String(siteConfig?.name || '').trim() || '站点导航助手';
 // 站点静态配置只作为表单默认值；用户配置在浏览器端覆盖，密钥不进静态 HTML。
 const aiChatDefaults = siteAiChat(siteConfig);
-// 页面摘要取 frontmatter summary；导览只收 H1，H1 标题是右侧用户气泡且带锚点。
+// 页面摘要取 frontmatter summary；导览收全部 H1（含列表插槽展开的条目），
+// H1 标题是右侧用户气泡且带锚点，与正文/插入条目的 DOM id 同源。
 const pageSummary = String(route?.summary || '').trim();
 const pageSections = getContentSections(route).filter((section) => section.level === 1);
 // 面包屑沿用统一路由真源，分发脚本会把 /hk/ 前缀重写到仓库根。
@@ -79,7 +80,7 @@ const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
         {pageSections.length ? (
           <div class="kb-chat-welcome-group">
             <span class="kb-chat-welcome-label">本页导览</span>
-            {pageSections.slice(0, 3).map((section) => (
+            {pageSections.map((section) => (
               <a class="kb-chat-welcome-link" href={`#${section.id}`} data-chat-anchor={section.id}>{section.title}</a>
             ))}
           </div>
@@ -473,17 +474,19 @@ const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
 
     // 回到最新：上滑离开底部一定距离后浮出按钮，点击平滑滚回最新一条，回到底部自动隐藏。
     // 用 rAF 节流 scroll 监听，threshold 兼顾桌/移动；滚动容器为 document。
+    // 输入态联想词浮层打开时强制隐藏，避免胶囊压在搜索结果上；关闭浮层后按滚动位置恢复。
     const backLatest = document.querySelector('[data-chat-back-latest]');
+    const BACK_LATEST_THRESHOLD = 220;
+    function syncBackLatest() {
+      if (!backLatest) return;
+      const distance = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+      const visible = distance > BACK_LATEST_THRESHOLD && suggestions.hidden;
+      backLatest.classList.toggle('is-visible', visible);
+      backLatest.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      backLatest.tabIndex = visible ? 0 : -1;
+    }
     if (backLatest) {
-      const BACK_LATEST_THRESHOLD = 220;
       let backLatestFrame = 0;
-      const syncBackLatest = () => {
-        const distance = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
-        const visible = distance > BACK_LATEST_THRESHOLD;
-        backLatest.classList.toggle('is-visible', visible);
-        backLatest.setAttribute('aria-hidden', visible ? 'false' : 'true');
-        backLatest.tabIndex = visible ? 0 : -1;
-      };
       window.addEventListener('scroll', () => {
         if (backLatestFrame) return;
         backLatestFrame = window.requestAnimationFrame(() => {
@@ -646,6 +649,7 @@ const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
       currentTokens = [];
       input.removeAttribute('aria-activedescendant');
       input.setAttribute('aria-expanded', 'false');
+      syncBackLatest();
     }
 
     // 在标签/章节/摘要/标题中选命中词最多、权重最高的字段，截取包含关键词的一小段。
@@ -904,6 +908,7 @@ const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
         suggestions.appendChild(empty);
         suggestions.hidden = false;
         input.setAttribute('aria-expanded', 'true');
+        syncBackLatest();
         return;
       }
       results.forEach((item, position) => {
@@ -926,6 +931,7 @@ const breadcrumbHomeHref = import.meta.env.PROD && isValidSiteUrl(rootSiteUrl)
       });
       suggestions.hidden = false;
       input.setAttribute('aria-expanded', 'true');
+      syncBackLatest();
     }
 
     async function updateSuggestions(query) {

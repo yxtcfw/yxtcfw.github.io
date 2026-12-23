@@ -23,6 +23,16 @@ function isElement(node, tagName) {
   return Boolean(node && node.type === 'element' && node.tagName === tagName);
 }
 
+function findFirstElement(node, tagName) {
+  if (!node || typeof node !== 'object') return null;
+  if (isElement(node, tagName)) return node;
+  for (const child of node.children ?? []) {
+    const found = findFirstElement(child, tagName);
+    if (found) return found;
+  }
+  return null;
+}
+
 function textNode(value) {
   return { type: 'text', value: String(value ?? '') };
 }
@@ -454,13 +464,25 @@ export default function rehypeArticleSections() {
 
       if (event.type === 'slot') {
         // 列表插槽已由 rehype-list-insert 展开为「用户标题 / AI 简介」消息行，直接摊平进对话流。
+        // 插入条目标题统一用一级标题（H1），锚点 id 与正文 H1 共用同一个 seen 序列，
+        // 保证按文档顺序唯一，供最后一条「本页导览」TOC 精确跳转。
         const slotRows = (event.node.children ?? []).flatMap((child) => {
           const classes = Array.isArray(child?.properties?.className) ? child.properties.className : [];
           if (classes.includes('kb-list-chat-row')) return [child];
           if (classes.includes('kb-list-chat-thread')) return child.children ?? [];
           return [];
         });
-        slotRows.forEach((node) => gridCards.push({ node, kind: 'row' }));
+        slotRows.forEach((node) => {
+          const classes = Array.isArray(node?.properties?.className) ? node.properties.className : [];
+          if (classes.includes('kb-list-chat-row-title')) {
+            const heading = findFirstElement(node, 'h1');
+            if (heading) {
+              const title = nodeTextValue(heading).trim();
+              heading.properties = { ...(heading.properties ?? {}), id: uniqueSlug(title, seen) };
+            }
+          }
+          gridCards.push({ node, kind: 'row' });
+        });
         continue;
       }
 
