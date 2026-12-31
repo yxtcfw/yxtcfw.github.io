@@ -1,0 +1,11 @@
+# 构建产物：site/ 仅由 GitHub Actions 构建并部署，本地不生成、不提交
+site/
+dist/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.venv/
+.DS_Store
+.workbuddy/

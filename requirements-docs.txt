@@ -1,0 +1,3 @@
+# 本地与 GitHub Actions 共用，保证构建一致
+mkdocs==1.6.1
+mkdocs-material==9.8.3

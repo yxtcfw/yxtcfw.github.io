@@ -1,0 +1,89 @@
+# MkDocs 配置：docs/ → site/
+# site/ 仅由 GitHub Actions 构建产出并部署到 Pages，禁止提交到 Git；本地校验见 Makefile check
+# 接入新项目时修改 site_name / site_description / site_url
+site_name: 宇轩同创
+site_description: 以方案文档开始，人与AI协同创作。
+site_author: 宇轩同创
+site_url: https://yxtcfw.github.io/
+repo_url: https://github.com/yxtcfw/yxtcfw.github.io
+
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+    - toc.follow
+  palette:
+    - scheme: default
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: 切换到深色模式
+    - scheme: slate
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: 切换到浅色模式
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - fenced_code
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - 首页: index.md
+  - 使用文档:
+      - 快速开始: usage/tutorial-getting-started.md
+      - 如何编辑规范文档: usage/howto-edit-docs.md
+      - 如何依据开发文档推进项目: usage/howto-advance-project.md
+      - 如何导出 Skill 并接入新项目: usage/howto-export-skill.md
+      - 命令与配置参考: usage/reference-commands.md
+      - 文档驱动的设计理念: usage/explanation-doc-driven.md
+  - 开发文档:
+      - 项目概览: dev/overview.md
+      - 开发路线图: dev/roadmap.md
+      - 规范与协议:
+          - 文档规范摘要: dev/document-conventions.md
+          - 推进协议摘要: dev/development-protocol.md
+      - Spec:
+          - 索引: dev/specs/index.md
+          - 0001 文档驱动骨架: dev/specs/0001-doc-driven-skeleton.md
+          - 0002 Git 管理与自身导出: dev/specs/0002-git-management-and-self-export.md
+      - 模块文档:
+          - 索引: dev/modules/index.md
+          - doc_lint 校验器: dev/modules/doc-lint.md
+          - project_status 状态摘要: dev/modules/project-status.md
+          - git_manager 状态与漂移诊断: dev/modules/git-manager.md
+          - export_skill 自身导出: dev/modules/export-skill.md
+      - ADR:
+          - 索引: dev/adr/index.md
+          - 0001 以 Skill 为能力内核: dev/adr/0001-skill-over-expert-package.md
+          - 0002 Material + Pages OIDC: dev/adr/0002-mkdocs-material-pages-oidc.md
+          - 0003 site/ 只在 GitHub: dev/adr/0003-site-only-in-github.md
